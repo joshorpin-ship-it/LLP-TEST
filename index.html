@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- BUILD MARKER: NB-164 (PPM: No needs an issue, cleaner form view, PDF export) -->
+<!-- BUILD MARKER: NB-165 (PPM: raise a WO from a No on the form) -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>TEST · Timesheet App</title>
@@ -697,7 +697,11 @@ label.sched-with-check { display: inline-flex; align-items: center; gap: 8px; ma
 .pv-counts span:not(.c-no):not(.c-blank):not(:first-child) { color: var(--color-text-secondary); }
 .pv-alert, .pv-issues { margin-top: 10px; padding: 10px 12px; border-radius: var(--border-radius-md); border: 0.5px solid #f1b5ae; background: #fff5f4; font-size: 13px; }
 .pv-alert .pv-k, .pv-issues .pv-k { color: #b42318; }
-.pv-issue { padding: 2px 0; }
+.pv-issue { padding: 3px 0; display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.pv-raise { font-size: 11px; font-weight: 600; padding: 2px 9px; border-radius: 9px; white-space: nowrap; border: 0.5px solid #f1b5ae; background: #fdecea; color: #b42318; cursor: pointer; font-family: inherit; }
+.pv-raise:hover { background: #b42318; color: #fff; }
+.wo-ppm-banner { margin: 0 0 12px; padding: 9px 12px; border-radius: var(--border-radius-md); background: #fff5f4; border: 0.5px solid #f1b5ae; font-size: 13px; }
+.wo-ppm-banner a { color: #b42318; margin-left: 6px; cursor: pointer; text-decoration: underline; }
 .pv-sec { margin-top: 14px; border: 0.5px solid var(--color-border-tertiary); border-radius: var(--border-radius-md); overflow: hidden; }
 .pv-sec-title { font-size: 11px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--color-text-secondary); background: var(--color-background-secondary); padding: 6px 12px; }
 .pv-grid { display: grid; grid-template-columns: 1fr 1fr; }
@@ -949,6 +953,7 @@ label.sched-with-check { display: inline-flex; align-items: center; gap: 8px; ma
             <span class="wo-id-pill" id="wo-next-id">—</span>
           </div>
           <div class="hold-banner" id="wo-hold-banner" style="display:none;"></div>
+          <div class="wo-ppm-banner" id="wo-ppm-banner" style="display:none;"></div>
 
           <div class="wo-section">
             <p class="wo-section-title">Job details</p>
@@ -3019,6 +3024,9 @@ function ppmViewModel(f) {
   const secs = PPM_FORM.map(sec => ({ title: sec.title, items: sec.items.map(it => { used[it.label] = 1; return { label: it.label, type: it.type, ...ppmSplit(ans[it.label]) }; }) }));
   const extra = (f.answers || []).filter(a => !used[a.label] && a.value).map(a => ({ label: a.label, type: 'text', ...ppmSplit(a.value) }));
   if (extra.length) secs.push({ title: 'Other', items: extra });
+  let raised = {};
+  try { raised = JSON.parse(f.raisedWOs || '{}') || {}; } catch (e) { raised = {}; }
+  secs.forEach(sec => sec.items.forEach(i => { i.wos = Array.isArray(raised[i.label]) ? raised[i.label] : []; }));
   const all = secs.flatMap(s => s.items);
   const entry = f.entryId ? entries.find(e => e.id === f.entryId) : null;
   const ot = f.otRequestId ? overtimeRequests.find(o => o.id === f.otRequestId) : null;
@@ -3034,7 +3042,8 @@ function renderPPMView(f) {
   ppmViewing = f.id;
   ppmViewForm = f;
   const m = ppmViewModel(f);
-  const pill = i => i.ans === 'No' ? '<span class="pv-pill no">No</span>'
+  const raiseBtn = i => `<button type="button" class="pv-raise" onclick="raisePPMIssueWO(${escWO(JSON.stringify(i.label))})" title="Raise a work order for this">${i.wos.length ? 'Raised ' + escWO(i.wos.join(', ')) : 'No · Raise WO'}</button>`;
+  const pill = i => i.ans === 'No' ? raiseBtn(i)
     : !i.ans ? '<span class="pv-pill blank">Not checked</span>'
     : i.ans === 'Yes' ? '<span class="pv-pill yes">Yes</span>'
     : `<span class="pv-val">${escWO(i.ans)}</span>`;
@@ -3058,7 +3067,7 @@ function renderPPMView(f) {
     </div>
     <div class="pv-counts"><span><b>${m.counts.ok}</b> OK</span><span class="${m.counts.no ? 'c-no' : ''}"><b>${m.counts.no}</b> issue${m.counts.no === 1 ? '' : 's'}</span><span class="${m.counts.blank ? 'c-blank' : ''}"><b>${m.counts.blank}</b> not checked</span></div>
     ${f.complete ? '' : `<div class="pv-alert"><div class="pv-k">Not fully completed — reason</div>${escWO(f.incompleteReason || 'No reason given')}</div>`}
-    ${m.issues.length ? `<div class="pv-issues"><div class="pv-k">Issues found</div>${m.issues.map(i => `<div class="pv-issue"><b>${escWO(i.label)}</b>${i.note ? ' — ' + escWO(i.note) : ' <span class="text-muted">(no detail given)</span>'}</div>`).join('')}</div>` : ''}
+    ${m.issues.length ? `<div class="pv-issues"><div class="pv-k">Issues found</div>${m.issues.map(i => `<div class="pv-issue"><span><b>${escWO(i.label)}</b>${i.note ? ' — ' + escWO(i.note) : ' <span class="text-muted">(no detail given)</span>'}</span>${raiseBtn(i)}</div>`).join('')}</div>` : ''}
     ${secs}
     <div class="pv-texts">
       ${block('General notes', f.generalNotes)}
@@ -3075,6 +3084,48 @@ function renderPPMView(f) {
       ${f.signedOffAt ? '' : `<button class="btn btn-primary" id="ppm-sign-btn" onclick="signOffPPM('${escWO(f.id)}', false)">Sign off</button>`}
       <button class="btn" onclick="closePPMView()">Close</button>
     </div>`;
+}
+let ppmWOSource = null;
+function raisePPMIssueWO(label) {
+  const f = ppmViewForm;
+  if (!f) return;
+  const m = ppmViewModel(f);
+  const it = m.issues.find(i => i.label === label);
+  if (!it) return;
+  if (it.wos.length && !confirm(label + ' already has ' + it.wos.join(', ') + ' raised for it.\n\nRaise another work order?')) return;
+  closePPMView();
+  editingJobId = null;
+  holdingJobId = null;
+  resetWOForm();
+  ppmWOSource = { formId: f.id, label, note: it.note, property: f.property, date: f.date, worker: f.worker };
+  switchOfficeTab('wocreate');
+  document.getElementById('wo-description').value = label + (it.note ? ': ' + it.note : ' marked No') + ' (found on PPM check ' + fmtUKDate(f.date) + ')';
+  if (f.property) {
+    ensureSelectOption('wo-location', f.property, f.property);
+    document.getElementById('wo-location').value = f.property;
+    ssRefresh('wo-location');
+    const loc = locationsAll.find(p => p.name === f.property);
+    document.getElementById('wo-costcentre').value = loc ? loc.costCentre : '';
+  }
+  document.getElementById('wo-highlighted').value = f.worker || '';
+  initWOForm();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+function ppmWOBack() {
+  const src = ppmWOSource;
+  ppmWOSource = null;
+  resetWOForm();
+  if (src) { switchOfficeTab('ppm'); openPPMView(src.formId); }
+}
+async function ppmWOCreated(src, woId) {
+  try {
+    const res = await api('linkPPMIssueWO', { id: src.formId, label: src.label, woId, performedBy: officeUser ? officeUser.name : '' });
+    if (res && res.error) throw new Error(res.error);
+  } catch (err) {
+    alert(woId + ' was created, but it could not be noted on the PPM form: ' + (err.message || err));
+  }
+  switchOfficeTab('ppm');
+  openPPMView(src.formId);
 }
 function ppmRefreshViews() {
   renderPPMBadge();
@@ -3163,7 +3214,7 @@ async function exportPPMPdf() {
       y += h + 4;
     };
     if (!f.complete) box('Not fully completed — reason', [f.incompleteReason || 'No reason given'], red, [253, 236, 234]);
-    if (m.issues.length) box('Issues found', m.issues.map(i => '• ' + i.label + (i.note ? ' — ' + i.note : '')), red, [255, 248, 247]);
+    if (m.issues.length) box('Issues found', m.issues.map(i => '• ' + i.label + (i.note ? ' — ' + i.note : '') + (i.wos.length ? '  (' + i.wos.join(', ') + ' raised)' : '')), red, [255, 248, 247]);
 
     m.secs.forEach(sec => {
       need(16);
@@ -9821,9 +9872,13 @@ function initWOForm() {
   if (editingJobId && !editing) editingJobId = null;
   const holding = holdingJobId ? jobs.find(j => j.id === holdingJobId && jobIsHolding(j)) : null;
   if (holdingJobId && !holding) holdingJobId = null;
+  if (editing || holding) ppmWOSource = null;
+  const ppmB = document.getElementById('wo-ppm-banner');
+  ppmB.style.display = ppmWOSource ? '' : 'none';
+  if (ppmWOSource) ppmB.innerHTML = 'From ' + escWO(ppmWOSource.worker) + "'s PPM form for " + escWO(ppmWOSource.property) + ' (' + escWO(fmtUKDate(ppmWOSource.date)) + '): <b>' + escWO(ppmWOSource.label) + '</b>' + (ppmWOSource.note ? ' — ' + escWO(ppmWOSource.note) : '') + '<a onclick="ppmWOBack()">Back to form</a>';
   document.getElementById('wo-form-title').textContent = editing ? 'Edit work order' : holding ? 'Complete ' + holding.id + ' as a new work order' : 'New work order';
   document.getElementById('wo-create-btn').textContent = editing ? 'Save changes' : holding ? 'Create WO from ' + holding.id : 'Create work order';
-  document.getElementById('wo-clear-btn').textContent = editing || holding ? 'Cancel' : 'Clear';
+  document.getElementById('wo-clear-btn').textContent = editing || holding || ppmWOSource ? 'Cancel' : 'Clear';
   document.getElementById('otab-wocreate').textContent = editing ? 'Edit ' + editing.id : holding ? 'Complete ' + holding.id : 'WO Creation';
   document.getElementById('wo-next-id').textContent = editing ? editing.id : nextWOId();
   const repDate = editing ? (editing.reportedDate || '') : holding ? (holding.reportedDate || '') : localDateStr(new Date());
@@ -9984,6 +10039,7 @@ function editJob(id) {
 
 function woClearOrCancel() {
   if (schedWOReturn) { schedRaiseWOBack(); return; }
+  if (ppmWOSource) { ppmWOBack(); return; }
   if (editingJobId || holdingJobId) {
     editingJobId = null;
     holdingJobId = null;
@@ -10288,7 +10344,10 @@ async function createWorkOrder() {
     renderOfficeDashboard();
     setSyncStatus('office', 'synced', created.id + ' created');
     if (schedWOReturn) { schedRaiseWOBack(created.id); return; }
+    const ppmSrc = ppmWOSource;
+    ppmWOSource = null;
     resetWOForm();
+    if (ppmSrc) ppmWOCreated(ppmSrc, created.id);
     const t = document.getElementById('toast-wo-created');
     t.textContent = '✓ ' + created.id + ' created';
     showToast('toast-wo-created');
