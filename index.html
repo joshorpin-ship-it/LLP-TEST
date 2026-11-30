@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- BUILD MARKER: NB-165 (PPM: raise a WO from a No on the form) -->
+<!-- BUILD MARKER: NB-166 (PPM: incomplete forms use Unchecked areas + Reason for unchecked areas) -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>TEST · Timesheet App</title>
@@ -669,8 +669,9 @@ label.sched-with-check { display: inline-flex; align-items: center; gap: 8px; ma
 .ppm-text { max-width: 220px; margin: 0; }
 .ppm-missing .ppm-label { color: #b42318; font-weight: 500; }
 .ppm-missing .ppm-yn, .ppm-missing .ppm-text { border-color: #b42318; }
-.ppm-incomplete { margin-top: 10px; padding: 8px 10px; border: 0.5px solid #b42318; border-radius: var(--border-radius-md); background: #fff5f4; }
-.ppm-incomplete label { margin-top: 0; color: #b42318; }
+.ppm-incomplete-note { margin-top: 10px; padding: 8px 10px; border: 0.5px solid #b42318; border-radius: var(--border-radius-md); background: #fff5f4; color: #b42318; font-size: 13px; }
+.ppm-field-missing { border-color: #b42318 !important; background: #fff5f4; }
+label.ppm-label-missing { color: #b42318; }
 .ppm-filters { padding: 0 1rem; display: grid; grid-template-columns: 200px 220px 1fr; gap: 10px; margin-bottom: 1rem; }
 .ppm-table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .ppm-table th { text-align: left; font-size: 11px; font-weight: 600; color: var(--color-text-secondary); text-transform: uppercase; letter-spacing: .03em; padding: 6px 10px; border-bottom: 0.5px solid var(--color-border-secondary); }
@@ -2854,12 +2855,9 @@ function ppmShowFor(jobId) {
       </div>`; }).join('')}
     </div>`).join('') + `
     <label>General notes</label><textarea id="ppm-notes" rows="2"></textarea>
-    <label>Unchecked areas</label><textarea id="ppm-unchecked" rows="2" placeholder="Type any rooms or areas not checked"></textarea>
-    <label>Reasons (i.e. access)</label><textarea id="ppm-reasons" rows="2"></textarea>
-    <div id="ppm-incomplete" class="ppm-incomplete" style="display:none;">
-      <label>This form isn't fully completed — please give a reason</label>
-      <textarea id="ppm-incomplete-reason" rows="2" placeholder="e.g. property occupied, had to leave early"></textarea>
-    </div>`;
+    <div id="ppm-incomplete" class="ppm-incomplete-note" style="display:none;">This form isn't fully completed — fill in the unchecked areas and the reason for them below.</div>
+    <label id="ppm-unchecked-label">Unchecked areas</label><textarea id="ppm-unchecked" rows="2" placeholder="Type any rooms or areas not checked" oninput="ppmFieldOk(this)"></textarea>
+    <label id="ppm-reasons-label">Reason for unchecked areas</label><textarea id="ppm-reasons" rows="2" placeholder="e.g. property occupied, no access" oninput="ppmFieldOk(this)"></textarea>`;
   el.style.display = '';
 }
 function ppmPick(btn, v) {
@@ -2893,13 +2891,25 @@ function ppmCollect() {
   const val = id => (document.getElementById(id) || {}).value ? document.getElementById(id).value.trim() : '';
   return { answers, complete: missing === 0, missing, noIssue,
     generalNotes: val('ppm-notes'), uncheckedAreas: val('ppm-unchecked'), reasons: val('ppm-reasons'),
-    incompleteReason: missing ? val('ppm-incomplete-reason') : '' };
+    incompleteReason: missing ? val('ppm-reasons') : '' };
+}
+function ppmFieldOk(el) {
+  el.classList.remove('ppm-field-missing');
+  const lab = document.getElementById(el.id + '-label');
+  if (lab) lab.classList.remove('ppm-label-missing');
 }
 function ppmShowIncomplete(form) {
   const el = document.getElementById('ppm-form');
   el.querySelectorAll('.ppm-row').forEach(row => row.classList.toggle('ppm-missing', !form.answers[row.dataset.label]));
   document.getElementById('ppm-incomplete').style.display = '';
-  document.getElementById('ppm-incomplete-reason').focus();
+  let first = null;
+  [['ppm-unchecked', form.uncheckedAreas], ['ppm-reasons', form.reasons]].forEach(([id, v]) => {
+    const t = document.getElementById(id);
+    t.classList.toggle('ppm-field-missing', !v);
+    document.getElementById(id + '-label').classList.toggle('ppm-label-missing', !v);
+    if (!v && !first) first = t;
+  });
+  if (first) first.focus();
 }
 
 // ── PPM forms: office review and sign-off ─────────────────────────
@@ -3066,13 +3076,13 @@ function renderPPMView(f) {
       <div><div class="pv-k">Submitted</div>${escWO(ppmWhen(f.submittedAt))}${f.updatedAt && f.updatedAt !== f.submittedAt ? '<div class="text-muted" style="font-size:11px;">changed ' + escWO(ppmWhen(f.updatedAt)) + '</div>' : ''}</div>
     </div>
     <div class="pv-counts"><span><b>${m.counts.ok}</b> OK</span><span class="${m.counts.no ? 'c-no' : ''}"><b>${m.counts.no}</b> issue${m.counts.no === 1 ? '' : 's'}</span><span class="${m.counts.blank ? 'c-blank' : ''}"><b>${m.counts.blank}</b> not checked</span></div>
-    ${f.complete ? '' : `<div class="pv-alert"><div class="pv-k">Not fully completed — reason</div>${escWO(f.incompleteReason || 'No reason given')}</div>`}
+    ${f.complete ? '' : `<div class="pv-alert"><div class="pv-k">Not fully completed</div>${f.uncheckedAreas ? '<b>Unchecked:</b> ' + escWO(f.uncheckedAreas) + '<br>' : ''}<b>Reason:</b> ${escWO(f.reasons || f.incompleteReason || 'No reason given')}</div>`}
     ${m.issues.length ? `<div class="pv-issues"><div class="pv-k">Issues found</div>${m.issues.map(i => `<div class="pv-issue"><span><b>${escWO(i.label)}</b>${i.note ? ' — ' + escWO(i.note) : ' <span class="text-muted">(no detail given)</span>'}</span>${raiseBtn(i)}</div>`).join('')}</div>` : ''}
     ${secs}
     <div class="pv-texts">
       ${block('General notes', f.generalNotes)}
       ${block('Unchecked areas', f.uncheckedAreas)}
-      ${block('Reasons', f.reasons)}
+      ${block('Reason for unchecked areas', f.reasons || (f.complete ? '' : f.incompleteReason))}
     </div>
     ${f.signedOffAt ? `<div class="ppm-signed">Signed off by <b>${escWO(f.signedOffBy)}</b> · ${escWO(ppmWhen(f.signedOffAt))}${f.signOffNote ? `<div style="margin-top:4px;color:var(--color-text-primary);">${escWO(f.signOffNote)}</div>` : ''}</div>` : ''}`;
   const sumF = ppmForms.find(x => x.id === f.id);
@@ -3213,7 +3223,7 @@ async function exportPPMPdf() {
       doc.setFont('helvetica', 'normal'); doc.setFontSize(9.5); setC(ink); doc.text(body, L + 4, y + 10);
       y += h + 4;
     };
-    if (!f.complete) box('Not fully completed — reason', [f.incompleteReason || 'No reason given'], red, [253, 236, 234]);
+    if (!f.complete) box('Not fully completed', (f.uncheckedAreas ? ['Unchecked: ' + f.uncheckedAreas] : []).concat(['Reason: ' + (f.reasons || f.incompleteReason || 'No reason given')]), red, [253, 236, 234]);
     if (m.issues.length) box('Issues found', m.issues.map(i => '• ' + i.label + (i.note ? ' — ' + i.note : '') + (i.wos.length ? '  (' + i.wos.join(', ') + ' raised)' : '')), red, [255, 248, 247]);
 
     m.secs.forEach(sec => {
@@ -3239,7 +3249,7 @@ async function exportPPMPdf() {
       y += 4;
     });
 
-    [['General notes', f.generalNotes], ['Unchecked areas', f.uncheckedAreas], ['Reasons', f.reasons]].forEach(([t, v]) => {
+    [['General notes', f.generalNotes], ['Unchecked areas', f.uncheckedAreas], ['Reason for unchecked areas', f.reasons || (f.complete ? '' : f.incompleteReason)]].forEach(([t, v]) => {
       doc.setFontSize(9.5);
       const body = wrap(v || 'None', CW);
       need(8 + body.length * 4.6);
@@ -3505,9 +3515,9 @@ async function submitEntry() {
       alert('Please write what the issue is for each check marked No:\n\n' + form.noIssue.join('\n'));
       return;
     }
-    if (!form.complete && !form.incompleteReason) {
+    if (!form.complete && (!form.uncheckedAreas || !form.reasons)) {
       ppmShowIncomplete(form);
-      alert('The PPM form is not fully completed.\n\nFill in the missing checks, or say why it could not be finished in the box at the bottom of the form.');
+      alert('The PPM form is not fully completed.\n\nFill in the missing checks, or fill in "Unchecked areas" and "Reason for unchecked areas" at the bottom of the form.');
       return;
     }
     pendingPPM = { ...form, id: 'ppm' + uid(), worker: currentWorker, jobId, date, property: rjPropGetValue('rj-prop-worker') };
