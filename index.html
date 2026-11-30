@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- BUILD MARKER: NB-162 (PPM form: no Occupied question, comments optional on PPM jobs) -->
+<!-- BUILD MARKER: NB-163 (PPM forms: office review and sign-off) -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>TEST · Timesheet App</title>
@@ -671,6 +671,31 @@ label.sched-with-check { display: inline-flex; align-items: center; gap: 8px; ma
 .ppm-missing .ppm-yn, .ppm-missing .ppm-text { border-color: #b42318; }
 .ppm-incomplete { margin-top: 10px; padding: 8px 10px; border: 0.5px solid #b42318; border-radius: var(--border-radius-md); background: #fff5f4; }
 .ppm-incomplete label { margin-top: 0; color: #b42318; }
+.ppm-filters { padding: 0 1rem; display: grid; grid-template-columns: 200px 220px 1fr; gap: 10px; margin-bottom: 1rem; }
+.ppm-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.ppm-table th { text-align: left; font-size: 11px; font-weight: 600; color: var(--color-text-secondary); text-transform: uppercase; letter-spacing: .03em; padding: 6px 10px; border-bottom: 0.5px solid var(--color-border-secondary); }
+.ppm-table td { padding: 8px 10px; border-bottom: 0.5px solid var(--color-border-tertiary); vertical-align: top; }
+.ppm-table tr.ppm-click { cursor: pointer; }
+.ppm-table tr.ppm-click:hover td { background: var(--color-background-secondary); }
+.ppm-tag { display: inline-block; font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 9px; white-space: nowrap; }
+.ppm-tag.ok { background: var(--color-background-success); color: var(--color-text-success); }
+.ppm-tag.bad { background: #fdecea; color: #b42318; }
+.ppm-tag.wait { background: #fff3cd; color: #856404; }
+.ppm-chip { border: none; cursor: pointer; font-family: inherit; margin: 2px 0; }
+.ppm-view-box { max-width: 680px; }
+.ppm-view-head { display: grid; grid-template-columns: auto 1fr; gap: 3px 14px; font-size: 13px; margin: 10px 0 4px; }
+.ppm-view-head span:nth-child(odd) { color: var(--color-text-secondary); }
+.ppm-view-ans { font-weight: 500; text-align: right; }
+.ppm-view-ans.blank { color: #b42318; font-weight: 400; font-style: italic; }
+.ppm-view-text { font-size: 13px; white-space: pre-wrap; margin: 2px 0 0; }
+.ppm-signed { margin-top: 14px; padding: 10px 12px; border-radius: var(--border-radius-md); background: var(--color-background-success); color: var(--color-text-success); font-size: 13px; }
+@media print {
+  body.ppm-printing > * { display: none !important; }
+  body.ppm-printing #ppm-view-modal { display: block !important; position: static; background: none; padding: 0; overflow: visible; }
+  body.ppm-printing #ppm-view-modal .card { box-shadow: none; border: none; max-width: none; }
+  body.ppm-printing .ppm-noprint { display: none !important; }
+  body.ppm-printing .ppm-row { break-inside: avoid; }
+}
 .rj-prop-wrap { display: none; margin-bottom: 0.75rem; overflow: visible; }
 .rj-prop-wrap.rj-visible { display: block; }
 .rj-prop-wrap > label { font-size: 13px; color: var(--color-text-secondary); display: block; margin-bottom: 6px; margin-top: 0; font-weight: normal; }
@@ -882,6 +907,7 @@ label.sched-with-check { display: inline-flex; align-items: center; gap: 8px; ma
         <button onclick="switchOfficeTab('viewas')" id="otab-viewas" style="display:none;">View as Worker</button>
         <button onclick="switchOfficeTab('overtime')" id="otab-overtime">Overtime</button>
         <button onclick="switchOfficeTab('weekapprovals')" id="otab-weekapprovals">Weekly Approvals</button>
+        <button onclick="switchOfficeTab('ppm')" id="otab-ppm">PPM Forms</button>
         <button onclick="switchOfficeTab('notifs')" id="otab-notifs">Notifications</button>
         <button onclick="switchOfficeTab('recurring')" id="otab-recurring">Recurring Jobs</button>
         <button onclick="switchOfficeTab('workers')" id="otab-workers">Workers</button>
@@ -1371,6 +1397,26 @@ label.sched-with-check { display: inline-flex; align-items: center; gap: 8px; ma
             </div>
           </div>
           <div id="overtime-tab-content"><p class="text-muted" style="padding:1rem;">Loading...</p></div>
+        </div>
+      </div>
+
+      <div id="office-tab-ppm" style="display:none;">
+        <div class="card">
+          <div class="row-between card-header">
+            <p class="section-heading">PPM Forms</p>
+            <button class="btn btn-sm" id="ppm-older-btn" onclick="ppmLoadOlder()">Show older signed-off forms</button>
+          </div>
+          <div class="ppm-filters">
+            <div><label style="margin-top:0;">Status</label>
+              <select id="ppm-f-status" onchange="renderPPMTab()">
+                <option value="waiting">Awaiting sign-off</option>
+                <option value="signed">Signed off</option>
+                <option value="all">All</option>
+              </select></div>
+            <div><label style="margin-top:0;">Worker</label><select id="ppm-f-worker" onchange="renderPPMTab()"></select></div>
+            <div><label style="margin-top:0;">Search</label><input type="text" id="ppm-f-search" placeholder="Property or job" oninput="renderPPMTab()" autocomplete="off"></div>
+          </div>
+          <div id="ppm-list"></div>
         </div>
       </div>
 
@@ -1956,7 +2002,7 @@ window.addEventListener('pagehide', saveWorkerCache);
 const API_TIMEOUTS = { workerLogin: 30000, officeLogin: 30000 };
 // Reads change nothing, so one that gets no answer can safely be sent again. The server answers
 // these in a few seconds, so after 25s the request is treated as lost rather than slow.
-const READ_ACTIONS = ['getData', 'getHistory', 'getJobPhotos', 'getSentNotifications', 'getWorkerView', 'ping'];
+const READ_ACTIONS = ['getData', 'getHistory', 'getJobPhotos', 'getSentNotifications', 'getWorkerView', 'ping', 'getPPMForm', 'getPPMForms'];
 const READ_TIMEOUT_MS = 25000;
 
 // Worker screen banner: loading / could not load, with a retry
@@ -2817,6 +2863,176 @@ function ppmShowIncomplete(form) {
   document.getElementById('ppm-incomplete-reason').focus();
 }
 
+// ── PPM forms: office review and sign-off ─────────────────────────
+let ppmForms = [];
+let ppmOlderLoaded = false;
+let ppmViewing = null;
+let ppmViewForm = null;
+function setPPMFromData(list) {
+  if (!Array.isArray(list)) return;
+  if (!ppmOlderLoaded) { ppmForms = list; return; }
+  const byId = {};
+  ppmForms.forEach(f => byId[f.id] = f);
+  list.forEach(f => byId[f.id] = f);
+  ppmForms = Object.values(byId);
+}
+function ppmFormFor(entryId, otId) {
+  return ppmForms.find(f => (entryId && f.entryId === entryId) || (otId && f.otRequestId === otId)) || null;
+}
+function ppmChip(entryId, otId) {
+  const f = ppmFormFor(entryId, otId);
+  if (!f) return '';
+  const cls = f.signedOffAt ? 'ok' : !f.complete ? 'bad' : 'wait';
+  const txt = f.signedOffAt ? 'PPM signed off' : !f.complete ? 'PPM incomplete' : 'PPM to sign off';
+  return `<button type="button" class="ppm-tag ${cls} ppm-chip" onclick="openPPMView('${escWO(f.id)}')">${txt}</button>`;
+}
+function renderPPMBadge() {
+  const btn = document.getElementById('otab-ppm');
+  if (!btn) return;
+  const n = ppmForms.filter(f => !f.signedOffAt).length;
+  btn.innerHTML = 'PPM Forms' + (n ? '<span class="tab-badge" title="' + n + ' awaiting sign-off">' + n + '</span>' : '');
+}
+function ppmJobText(f) {
+  const j = recurringJobs.find(x => x.id === f.jobId) || jobs.find(x => x.id === f.jobId);
+  return j ? (j.description || '') : '';
+}
+function ppmWhen(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (isNaN(d)) return iso;
+  return fmtShortDate(localDateStr(d)) + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+}
+function renderPPMTab() {
+  const wSel = document.getElementById('ppm-f-worker');
+  const keep = wSel.value;
+  const names = Array.from(new Set(ppmForms.map(f => f.worker))).sort();
+  wSel.innerHTML = '<option value="">All workers</option>' + names.map(n => `<option value="${escWO(n)}">${escWO(n)}</option>`).join('');
+  wSel.value = names.indexOf(keep) > -1 ? keep : '';
+  const status = document.getElementById('ppm-f-status').value;
+  const q = document.getElementById('ppm-f-search').value.trim().toLowerCase();
+  const list = ppmForms.filter(f =>
+    (status === 'all' || (status === 'signed') === !!f.signedOffAt) &&
+    (!wSel.value || f.worker === wSel.value) &&
+    (!q || [f.property, f.jobId, ppmJobText(f)].join(' ').toLowerCase().indexOf(q) > -1)
+  ).sort((a, b) => status === 'waiting' ? String(a.date).localeCompare(String(b.date)) : String(b.date).localeCompare(String(a.date)));
+  document.getElementById('ppm-older-btn').style.display = ppmOlderLoaded ? 'none' : '';
+  const el = document.getElementById('ppm-list');
+  if (!list.length) {
+    el.innerHTML = `<p class="text-muted" style="padding:0 1rem 1rem;">${status === 'waiting' ? 'Nothing waiting for sign-off.' : 'No PPM forms found.'}</p>`;
+    return;
+  }
+  el.innerHTML = `<table class="ppm-table"><thead><tr><th>Date</th><th>Worker</th><th>Job</th><th>Property</th><th>Form</th><th>Sign-off</th></tr></thead><tbody>` +
+    list.map(f => `<tr class="ppm-click" onclick="openPPMView('${escWO(f.id)}')">
+      <td style="white-space:nowrap;">${escWO(fmtShortDate(f.date))}</td>
+      <td>${escWO(f.worker)}</td>
+      <td><b>${escWO(f.jobId)}</b><div class="text-muted" style="font-size:12px;">${escWO(ppmJobText(f).slice(0, 80))}</div></td>
+      <td>${escWO(f.property)}</td>
+      <td>${f.complete ? '<span class="ppm-tag ok">Complete</span>' : '<span class="ppm-tag bad">Incomplete</span>'}</td>
+      <td>${f.signedOffAt ? `<span class="ppm-tag ok">Signed off</span><div class="text-muted" style="font-size:12px;">${escWO(f.signedOffBy)} · ${escWO(ppmWhen(f.signedOffAt))}</div>` : '<span class="ppm-tag wait">Awaiting</span>'}</td>
+    </tr>`).join('') + `</tbody></table>`;
+}
+async function ppmLoadOlder() {
+  const btn = document.getElementById('ppm-older-btn');
+  btn.disabled = true; btn.textContent = 'Loading…';
+  try {
+    const res = await api('getPPMForms');
+    if (!res || !Array.isArray(res.forms)) throw new Error('The Apps Script is still running the previous version — publish a new deployment version.');
+    ppmOlderLoaded = true;
+    setPPMFromData(res.forms);
+    renderPPMTab();
+  } catch (err) {
+    alert('Could not load older forms: ' + (err.message || err));
+  } finally {
+    btn.disabled = false; btn.textContent = 'Show older signed-off forms';
+  }
+}
+async function openPPMView(id) {
+  const body = document.getElementById('ppm-view-body');
+  document.getElementById('ppm-view-actions').innerHTML = '';
+  body.innerHTML = '<p class="text-muted">Loading form…</p>';
+  document.getElementById('ppm-view-modal').style.display = 'flex';
+  ppmViewing = id;
+  try {
+    const res = await api('getPPMForm', { id });
+    if (ppmViewing !== id) return;
+    if (!res || !res.form) throw new Error((res && res.error) || 'The Apps Script is still running the previous version — publish a new deployment version.');
+    renderPPMView(res.form);
+  } catch (err) {
+    if (ppmViewing !== id) return;
+    body.innerHTML = `<p style="color:var(--color-text-error);">Could not open the form: ${escWO(err.message || err)}</p>`;
+    document.getElementById('ppm-view-actions').innerHTML = '<div style="display:flex;justify-content:flex-end;"><button class="btn" onclick="closePPMView()">Close</button></div>';
+  }
+}
+function closePPMView() { ppmViewing = null; document.getElementById('ppm-view-modal').style.display = 'none'; }
+function renderPPMView(f) {
+  ppmViewing = f.id;
+  ppmViewForm = f;
+  const ans = {};
+  (f.answers || []).forEach(a => ans[a.label] = a.value);
+  const used = {};
+  const row = (label, v) => `<div class="ppm-row"><span class="ppm-label">${escWO(label)}</span><span class="ppm-view-ans${v ? '' : ' blank'}">${v ? escWO(v) : 'Not checked'}</span></div>`;
+  let secs = PPM_FORM.map(sec => `<div class="ppm-sec"><p class="ppm-sec-title">${escWO(sec.title)}</p>` +
+    sec.items.map(it => { used[it.label] = 1; return row(it.label, ans[it.label] || ''); }).join('') + `</div>`).join('');
+  const extra = (f.answers || []).filter(a => !used[a.label] && a.value);
+  if (extra.length) secs += `<div class="ppm-sec"><p class="ppm-sec-title">Other</p>${extra.map(a => row(a.label, a.value)).join('')}</div>`;
+  const txt = (label, v) => `<div class="ppm-sec"><p class="ppm-sec-title">${label}</p><p class="ppm-view-text">${v ? escWO(v) : '<span class="text-muted">None</span>'}</p></div>`;
+  const entry = f.entryId ? entries.find(e => e.id === f.entryId) : null;
+  const ot = f.otRequestId ? overtimeRequests.find(o => o.id === f.otRequestId) : null;
+  const hours = [entry ? entry.hours + 'h' : '', ot ? ot.hours + 'h overtime' + (ot.timeRange ? ' (' + ot.timeRange + ')' : '') : ''].filter(Boolean).join(' + ');
+  const jt = ppmJobText(f);
+  document.getElementById('ppm-view-body').innerHTML = `
+    <div class="row-between"><p class="section-heading" style="margin:0;">PPM form</p>${f.complete ? '<span class="ppm-tag ok">Complete</span>' : '<span class="ppm-tag bad">Incomplete</span>'}</div>
+    <div class="ppm-view-head">
+      <span>Property</span><span><b>${escWO(f.property)}</b></span>
+      <span>Job</span><span>${escWO(f.jobId)}${jt ? ' · ' + escWO(jt) : ''}</span>
+      <span>Worker</span><span>${escWO(f.worker)}</span>
+      <span>Date</span><span>${escWO(fmtShortDate(f.date))}${hours ? ' · ' + escWO(hours) : ''}</span>
+      <span>Submitted</span><span>${escWO(ppmWhen(f.submittedAt))}${f.updatedAt && f.updatedAt !== f.submittedAt ? ' (changed ' + escWO(ppmWhen(f.updatedAt)) + ')' : ''}</span>
+    </div>
+    ${f.complete ? '' : `<div class="ppm-incomplete"><label>Not fully completed — reason given</label><p class="ppm-view-text">${escWO(f.incompleteReason || 'No reason given')}</p></div>`}
+    ${secs}
+    ${txt('General notes', f.generalNotes)}
+    ${txt('Unchecked areas', f.uncheckedAreas)}
+    ${txt('Reasons', f.reasons)}
+    ${f.signedOffAt ? `<div class="ppm-signed">Signed off by <b>${escWO(f.signedOffBy)}</b> · ${escWO(ppmWhen(f.signedOffAt))}${f.signOffNote ? `<div style="margin-top:4px;color:var(--color-text-primary);">${escWO(f.signOffNote)}</div>` : ''}</div>` : ''}`;
+  const sumF = ppmForms.find(x => x.id === f.id);
+  if (sumF) Object.assign(sumF, { signedOffBy: f.signedOffBy, signedOffAt: f.signedOffAt, signOffNote: f.signOffNote, complete: f.complete });
+  document.getElementById('ppm-view-actions').innerHTML = (f.signedOffAt ? '' : `<label style="margin-top:0;">Sign-off note (optional)</label><textarea id="ppm-signoff-note" rows="2"></textarea>`) + `
+    <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:10px;flex-wrap:wrap;">
+      <button class="btn" onclick="printPPMView()">Print / Save PDF</button>
+      ${f.signedOffAt && isAdminUser() ? `<button class="btn" id="ppm-undo-btn" onclick="signOffPPM('${escWO(f.id)}', true)">Undo sign-off</button>` : ''}
+      ${f.signedOffAt ? '' : `<button class="btn btn-primary" id="ppm-sign-btn" onclick="signOffPPM('${escWO(f.id)}', false)">Sign off</button>`}
+      <button class="btn" onclick="closePPMView()">Close</button>
+    </div>`;
+}
+function ppmRefreshViews() {
+  renderPPMBadge();
+  if (document.getElementById('office-tab-ppm').style.display === 'block') renderPPMTab();
+  if (document.getElementById('office-tab-entries').style.display === 'block') renderOfficeEntries();
+}
+async function signOffPPM(id, undo) {
+  if (undo && !confirm('Undo this sign-off? The form will go back to awaiting sign-off.')) return;
+  const btn = document.getElementById(undo ? 'ppm-undo-btn' : 'ppm-sign-btn');
+  if (btn) { btn.disabled = true; btn.textContent = undo ? 'Undoing…' : 'Signing off…'; }
+  const note = undo ? '' : ((document.getElementById('ppm-signoff-note') || {}).value || '').trim();
+  try {
+    const res = await api('signOffPPMForm', { id, undo, note, performedBy: officeUser ? officeUser.name : '' });
+    if (!res || res.error) throw new Error((res && res.error) || 'No reply');
+    const f = Object.assign({}, ppmViewForm, { signedOffBy: res.signedOffBy || '', signedOffAt: res.signedOffAt || '', signOffNote: res.signOffNote || '' });
+    if (ppmViewing === id) renderPPMView(f);
+    else { const s = ppmForms.find(x => x.id === id); if (s) Object.assign(s, { signedOffBy: f.signedOffBy, signedOffAt: f.signedOffAt, signOffNote: f.signOffNote }); }
+    ppmRefreshViews();
+  } catch (err) {
+    alert('Could not ' + (undo ? 'undo the sign-off' : 'sign off the form') + ': ' + (err.message || err));
+    if (btn) { btn.disabled = false; btn.textContent = undo ? 'Undo sign-off' : 'Sign off'; }
+  }
+}
+function printPPMView() {
+  document.body.classList.add('ppm-printing');
+  const done = () => { document.body.classList.remove('ppm-printing'); window.removeEventListener('afterprint', done); };
+  window.addEventListener('afterprint', done);
+  window.print();
+}
 function fillJobDetails() {
   const id = document.getElementById('job-select').value;
   const detail = document.getElementById('job-detail');
@@ -3860,6 +4076,7 @@ async function refreshOfficeNow() {
     setCodeListsFromData(data);
     setScheduleFromData(data);
     weekSubmissions = data.weekSubmissions || weekSubmissions;
+    setPPMFromData(data.ppmForms);
       absenceTypes = data.absenceTypes || [];
       overtimeRequests = withRecentOvertime(data.overtimeRequests || []);
     overtimeRequests = overtimeRequests.map(o => {
@@ -4461,6 +4678,8 @@ function renderOfficeDashboard() {
   if (overtimeTab && overtimeTab.style.display !== 'none') renderOvertimeTab();
   const entriesTab = document.getElementById('office-tab-entries');
   if (entriesTab && entriesTab.style.display !== 'none') renderOfficeEntries();
+  renderPPMBadge();
+  if (document.getElementById('office-tab-ppm').style.display === 'block') renderPPMTab();
 }
 
 
@@ -4600,6 +4819,7 @@ function renderOfficeEntries_() {
           </td>`}
           <td style="padding:5px 10px;border-right:0.5px solid var(--color-border-tertiary);${isEmpty && otIdx > 0 ? 'border-left:0.5px solid var(--color-border-tertiary);' : ''}font-size:12px;vertical-align:middle;width:90px;overflow:hidden;">
             <div style="font-weight:600;">${o.jobId}</div>
+            ${ppmChip('', o.id)}
             <span class="badge-amended-sm" style="${statusStyle}">${statusLabel}</span>
           </td>
           <td style="padding:5px 10px;border-right:0.5px solid var(--color-border-tertiary);font-size:12px;color:var(--color-text-secondary);vertical-align:middle;width:180px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${otProp}</td>
@@ -4644,6 +4864,7 @@ function renderOfficeEntries_() {
           </td>` : ''}
           <td style="padding:5px 10px;border-right:0.5px solid var(--color-border-tertiary);${idx === 0 ? '' : 'border-left:0.5px solid var(--color-border-tertiary);'}font-size:12px;vertical-align:middle;width:90px;overflow:hidden;">
             <div style="font-weight:600;">${e.jobId}</div>
+            ${ppmChip(e.id, '')}
             ${amended && !e.isOvertime ? `<span class="badge-amended-sm">Amended</span>` : ''}
             ${isPending ? `<span class="badge-amended-sm" style="background:var(--color-background-info);color:var(--color-text-info);">Pending</span>` : ''}
             ${hasPendingOT ? `<span class="badge-amended-sm" style="background:#fff3cd;color:#856404;">⏱ OT Pending</span>` : ''}
@@ -5733,7 +5954,7 @@ async function officeReviewOvertime(id, status) {
 
 function switchOfficeTab(tab) {
   if (tab === 'schedview') tab = 'schedule';
-  const tabs = ['wocreate','jobs','schedule','weekendcover','notifs','viewas','entries','absences','workers','locations','recurring','overtime','weekapprovals'];
+  const tabs = ['wocreate','jobs','schedule','weekendcover','notifs','viewas','entries','absences','workers','locations','recurring','overtime','weekapprovals','ppm'];
   tabs.forEach(t => {
     const el = document.getElementById('office-tab-' + t);
     const btn = document.getElementById('otab-' + t);
@@ -5752,6 +5973,7 @@ function switchOfficeTab(tab) {
   if (tab === 'notifs') renderNotificationsTab();
   if (tab === 'workers') loadOfficeUsers();
   if (tab === 'viewas') renderViewAsList();
+  if (tab === 'ppm') renderPPMTab();
 }
 
 // ── Admin: view a worker's screen (read-only) ────────────────────
@@ -10153,6 +10375,12 @@ async function reviewWeek(id, status, btn) {
 }
 
 </script>
+<div id="ppm-view-modal" class="sched-modal" style="display:none;" onmousedown="if(event.target===this)closePPMView()">
+  <div class="card sched-modal-box ppm-view-box">
+    <div id="ppm-view-body"></div>
+    <div id="ppm-view-actions" class="ppm-noprint" style="margin-top:14px;"></div>
+  </div>
+</div>
 <div id="queue-modal" class="sched-modal" style="display:none;" onmousedown="if(event.target===this)closeQueueReview()">
   <div class="card sched-modal-box">
     <p class="section-heading">Saves waiting on this device</p>
