@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- BUILD MARKER: NB-161 (PPM forms on recurring jobs) -->
+<!-- BUILD MARKER: NB-162 (PPM form: no Occupied question, comments optional on PPM jobs) -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>TEST · Timesheet App</title>
@@ -2750,7 +2750,6 @@ function populateJobDropdown() {
 // Shown under Log Time for recurring jobs marked "PPM form required". Each check's label is
 // also its column on the PPMForms sheet.
 const PPM_FORM = [
-  { title: 'Property', items: [{ label: 'Occupied', type: 'yn' }] },
   { title: 'Electrical', items: ['Lighting', 'Power', 'Air conditioning'] },
   { title: 'Plumbing and mechanical', items: ['Hot/cold water supply at each outlet', 'Showers', 'W.C.s', 'Heating', 'Central plant room', 'Drainage'] },
   { title: 'Carpentry', items: ['Windows', 'Doors', 'Wardrobes', 'Door threshold strips', 'Handrails', 'Blinds, Curtains, Nets'] },
@@ -2830,6 +2829,7 @@ function fillJobDetails() {
   document.getElementById('job-assigned').textContent = job.assignedTo ? 'Assigned to: ' + job.assignedTo : '';
   rjPropCheck('worker');
   ppmShowFor(id);
+  if (ppmRequired(id)) document.getElementById('entry-comments-label').textContent = 'Comments (optional)';
 }
 
 function updateHoursPlaceholder() {
@@ -3059,7 +3059,7 @@ async function submitEntry() {
 
   if (isOvertime) {
     if (isRecurringJobId(jobId) && !rjPropGetValue('rj-prop-worker')) { alert('Please select a property for this recurring job.'); return; }
-    if (isRecurringJobId(jobId) && !comments.trim()) { alert('Please add a comment for this recurring job.'); return; }
+    if (isRecurringJobId(jobId) && !ppmRequired(jobId) && !comments.trim()) { alert('Please add a comment for this recurring job.'); return; }
     const jobObj = jobs.find(j => j.id === jobId) || recurringJobs.find(j => j.id === jobId) || absenceTypes.find(a => a.id === jobId);
     const entry = { id: uid(), worker: currentWorker, jobId, date, hours, comments, amendments: [], createdAt: new Date().toISOString(), property: isRecurringJobId(jobId) ? (rjPropGetValue('rj-prop-worker') || (jobObj ? jobObj.property : '')) : (jobObj ? jobObj.property : ''), description: jobObj ? (jobObj.description || jobObj.name || '') : '' };
     startOvertime(entry, isWeekend);
@@ -3069,7 +3069,7 @@ async function submitEntry() {
   const jobObj = jobs.find(j => j.id === jobId) || recurringJobs.find(j => j.id === jobId) || absenceTypes.find(a => a.id === jobId);
   const entry = { id: uid(), worker: currentWorker, jobId, date, hours, comments, amendments: [], createdAt: new Date().toISOString(), property: isRecurringJobId(jobId) ? (rjPropGetValue('rj-prop-worker') || (jobObj ? jobObj.property : '')) : (jobObj ? jobObj.property : ''), description: jobObj ? jobObj.description : '' };
   if (isRecurringJobId(jobId) && !rjPropGetValue('rj-prop-worker')) { alert('Please select a property for this recurring job.'); return; }
-  if (isRecurringJobId(jobId) && !comments.trim()) { alert('Please add a comment for this recurring job.'); return; }
+  if (isRecurringJobId(jobId) && !ppmRequired(jobId) && !comments.trim()) { alert('Please add a comment for this recurring job.'); return; }
 
   if (btn) { btn.disabled = true; btn.textContent = 'Saving…'; }
   isSubmittingEntry = true;
@@ -5173,7 +5173,7 @@ async function submitOfficeEntry() {
     performedBy: officeUserName()
   };
   if (isRecurringJobId(jobId) && !rjPropGetValue('rj-prop-oae')) { alert('Please select a property for this recurring job.'); return; }
-  if (isRecurringJobId(jobId) && !comments.trim()) { alert('Please add a comment for this recurring job.'); return; }
+  if (isRecurringJobId(jobId) && !ppmRequired(jobId) && !comments.trim()) { alert('Please add a comment for this recurring job.'); return; }
   if (isOvertime_oe) { startOvertime(entry_oe, isWeekend_oe); return; }
   const entry = entry_oe;
   entries.push(entry); trackRecentEntry(entry);
