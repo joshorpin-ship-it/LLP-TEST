@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- BUILD MARKER: NB-163 (PPM forms: office review and sign-off) -->
+<!-- BUILD MARKER: NB-164 (PPM: No needs an issue, cleaner form view, PDF export) -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>TEST · Timesheet App</title>
@@ -682,20 +682,42 @@ label.sched-with-check { display: inline-flex; align-items: center; gap: 8px; ma
 .ppm-tag.bad { background: #fdecea; color: #b42318; }
 .ppm-tag.wait { background: #fff3cd; color: #856404; }
 .ppm-chip { border: none; cursor: pointer; font-family: inherit; margin: 2px 0; }
-.ppm-view-box { max-width: 680px; }
-.ppm-view-head { display: grid; grid-template-columns: auto 1fr; gap: 3px 14px; font-size: 13px; margin: 10px 0 4px; }
-.ppm-view-head span:nth-child(odd) { color: var(--color-text-secondary); }
-.ppm-view-ans { font-weight: 500; text-align: right; }
-.ppm-view-ans.blank { color: #b42318; font-weight: 400; font-style: italic; }
-.ppm-view-text { font-size: 13px; white-space: pre-wrap; margin: 2px 0 0; }
 .ppm-signed { margin-top: 14px; padding: 10px 12px; border-radius: var(--border-radius-md); background: var(--color-background-success); color: var(--color-text-success); font-size: 13px; }
-@media print {
-  body.ppm-printing > * { display: none !important; }
-  body.ppm-printing #ppm-view-modal { display: block !important; position: static; background: none; padding: 0; overflow: visible; }
-  body.ppm-printing #ppm-view-modal .card { box-shadow: none; border: none; max-width: none; }
-  body.ppm-printing .ppm-noprint { display: none !important; }
-  body.ppm-printing .ppm-row { break-inside: avoid; }
-}
+.ppm-view-box { max-width: 760px; }
+.pv-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding-bottom: 12px; border-bottom: 0.5px solid var(--color-border-secondary); }
+.pv-kicker { font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--color-text-secondary); }
+.pv-prop { font-size: 20px; font-weight: 600; margin-top: 2px; }
+.pv-sub { font-size: 13px; color: var(--color-text-secondary); margin-top: 2px; }
+.pv-badges { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.pv-meta { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; padding: 12px 0; font-size: 13px; }
+.pv-k { font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--color-text-secondary); margin-bottom: 2px; }
+.pv-counts { display: flex; gap: 18px; font-size: 13px; padding: 8px 12px; background: var(--color-background-secondary); border-radius: var(--border-radius-md); color: var(--color-text-success); }
+.pv-counts .c-no { color: #b42318; }
+.pv-counts .c-blank { color: #856404; }
+.pv-counts span:not(.c-no):not(.c-blank):not(:first-child) { color: var(--color-text-secondary); }
+.pv-alert, .pv-issues { margin-top: 10px; padding: 10px 12px; border-radius: var(--border-radius-md); border: 0.5px solid #f1b5ae; background: #fff5f4; font-size: 13px; }
+.pv-alert .pv-k, .pv-issues .pv-k { color: #b42318; }
+.pv-issue { padding: 2px 0; }
+.pv-sec { margin-top: 14px; border: 0.5px solid var(--color-border-tertiary); border-radius: var(--border-radius-md); overflow: hidden; }
+.pv-sec-title { font-size: 11px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--color-text-secondary); background: var(--color-background-secondary); padding: 6px 12px; }
+.pv-grid { display: grid; grid-template-columns: 1fr 1fr; }
+.pv-item { padding: 7px 12px; border-top: 0.5px solid var(--color-border-tertiary); font-size: 13px; }
+.pv-item:nth-child(odd) { border-right: 0.5px solid var(--color-border-tertiary); }
+.pv-item.is-no { background: #fff8f7; }
+.pv-line { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.pv-note { font-size: 12px; color: #b42318; margin-top: 3px; }
+.pv-pill { font-size: 11px; font-weight: 600; padding: 2px 9px; border-radius: 9px; white-space: nowrap; }
+.pv-pill.yes { background: var(--color-background-success); color: var(--color-text-success); }
+.pv-pill.no { background: #fdecea; color: #b42318; }
+.pv-pill.blank { background: #fff3cd; color: #856404; }
+.pv-val { font-weight: 600; text-align: right; }
+.pv-texts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 14px; font-size: 13px; white-space: pre-wrap; }
+.pv-text { padding: 10px 12px; border: 0.5px solid var(--color-border-tertiary); border-radius: var(--border-radius-md); }
+@media (max-width: 700px) { .pv-grid, .pv-texts, .pv-meta { grid-template-columns: 1fr; } .pv-item:nth-child(odd) { border-right: none; } }
+.ppm-row { flex-wrap: wrap; }
+.ppm-issue { flex-basis: 100%; margin: 4px 0 2px; }
+.ppm-missing .ppm-issue { border-color: #b42318; }
+.ppm-hint { font-size: 12px; color: var(--color-text-secondary); margin: 0 0 4px; }
 .rj-prop-wrap { display: none; margin-bottom: 0.75rem; overflow: visible; }
 .rj-prop-wrap.rj-visible { display: block; }
 .rj-prop-wrap > label { font-size: 13px; color: var(--color-text-secondary); display: block; margin-bottom: 6px; margin-top: 0; font-weight: normal; }
@@ -2816,12 +2838,13 @@ function ppmShowFor(jobId) {
   if (el.dataset.job === jobId && el.innerHTML) { el.style.display = ''; return; }
   el.dataset.job = jobId;
   let n = 0;
-  el.innerHTML = `<p class="ppm-title">PPM form</p>` + PPM_FORM.map(sec => `
+  el.innerHTML = `<p class="ppm-title">PPM form</p><p class="ppm-hint">Pressing No asks for the issue. Leave a check blank if you could not check it (e.g. room occupied).</p>` + PPM_FORM.map(sec => `
     <div class="ppm-sec"><p class="ppm-sec-title">${escWO(sec.title)}${sec.note ? ` <span>${escWO(sec.note)}</span>` : ''}</p>
       ${sec.items.map(it => { const k = 'ppm' + (n++); return `<div class="ppm-row" data-label="${escWO(it.label)}" data-type="${it.type}">
         <span class="ppm-label">${escWO(it.label)}</span>
         ${it.type === 'yn'
-          ? `<span class="ppm-yn"><button type="button" onclick="ppmPick(this,'Yes')">Yes</button><button type="button" onclick="ppmPick(this,'No')">No</button></span>`
+          ? `<span class="ppm-yn"><button type="button" onclick="ppmPick(this,'Yes')">Yes</button><button type="button" onclick="ppmPick(this,'No')">No</button></span>
+             <input type="text" class="ppm-issue" style="display:none;" placeholder="What is the issue?" oninput="ppmClearMissing(this)">`
           : `<input type="text" class="ppm-text" id="${k}" oninput="ppmClearMissing(this)">`}
       </div>`; }).join('')}
     </div>`).join('') + `
@@ -2839,6 +2862,12 @@ function ppmPick(btn, v) {
   const was = wrap.dataset.value === v;
   wrap.dataset.value = was ? '' : v;
   wrap.querySelectorAll('button').forEach(b => b.classList.toggle('on', !was && b === btn));
+  const issue = wrap.parentElement.querySelector('.ppm-issue');
+  if (issue) {
+    const on = wrap.dataset.value === 'No';
+    issue.style.display = on ? '' : 'none';
+    if (on) issue.focus();
+  }
   ppmClearMissing(btn);
 }
 function ppmClearMissing(el) { const row = el.closest('.ppm-row'); if (row) row.classList.remove('ppm-missing'); }
@@ -2846,13 +2875,18 @@ function ppmCollect() {
   const el = document.getElementById('ppm-form');
   const answers = {};
   let missing = 0;
+  const noIssue = [];
   el.querySelectorAll('.ppm-row').forEach(row => {
-    const v = row.dataset.type === 'yn' ? (row.querySelector('.ppm-yn').dataset.value || '') : row.querySelector('input').value.trim();
+    let v = row.dataset.type === 'yn' ? (row.querySelector('.ppm-yn').dataset.value || '') : row.querySelector('input').value.trim();
+    if (v === 'No') {
+      const issue = row.querySelector('.ppm-issue').value.trim();
+      if (issue) v = 'No' + PPM_NO_SEP + issue; else noIssue.push(row.dataset.label);
+    }
     answers[row.dataset.label] = v;
     if (!v) missing++;
   });
   const val = id => (document.getElementById(id) || {}).value ? document.getElementById(id).value.trim() : '';
-  return { answers, complete: missing === 0, missing,
+  return { answers, complete: missing === 0, missing, noIssue,
     generalNotes: val('ppm-notes'), uncheckedAreas: val('ppm-unchecked'), reasons: val('ppm-reasons'),
     incompleteReason: missing ? val('ppm-incomplete-reason') : '' };
 }
@@ -2964,42 +2998,79 @@ async function openPPMView(id) {
   }
 }
 function closePPMView() { ppmViewing = null; document.getElementById('ppm-view-modal').style.display = 'none'; }
-function renderPPMView(f) {
-  ppmViewing = f.id;
-  ppmViewForm = f;
+const PPM_NO_SEP = ' — ';
+function ppmSplit(v) {
+  v = String(v || '');
+  const m = v.match(/^No(?:\s*[—:-]\s*([\s\S]*))?$/);
+  return m ? { ans: 'No', note: (m[1] || '').trim() } : { ans: v, note: '' };
+}
+function ppmLongDate(d) {
+  const x = new Date(String(d || '').slice(0, 10) + 'T12:00:00');
+  return isNaN(x) ? String(d || '') : x.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+}
+function ppmLongWhen(iso) {
+  const d = new Date(iso || '');
+  return isNaN(d) ? '' : ppmLongDate(localDateStr(d)) + ', ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+}
+function ppmViewModel(f) {
   const ans = {};
   (f.answers || []).forEach(a => ans[a.label] = a.value);
   const used = {};
-  const row = (label, v) => `<div class="ppm-row"><span class="ppm-label">${escWO(label)}</span><span class="ppm-view-ans${v ? '' : ' blank'}">${v ? escWO(v) : 'Not checked'}</span></div>`;
-  let secs = PPM_FORM.map(sec => `<div class="ppm-sec"><p class="ppm-sec-title">${escWO(sec.title)}</p>` +
-    sec.items.map(it => { used[it.label] = 1; return row(it.label, ans[it.label] || ''); }).join('') + `</div>`).join('');
-  const extra = (f.answers || []).filter(a => !used[a.label] && a.value);
-  if (extra.length) secs += `<div class="ppm-sec"><p class="ppm-sec-title">Other</p>${extra.map(a => row(a.label, a.value)).join('')}</div>`;
-  const txt = (label, v) => `<div class="ppm-sec"><p class="ppm-sec-title">${label}</p><p class="ppm-view-text">${v ? escWO(v) : '<span class="text-muted">None</span>'}</p></div>`;
+  const secs = PPM_FORM.map(sec => ({ title: sec.title, items: sec.items.map(it => { used[it.label] = 1; return { label: it.label, type: it.type, ...ppmSplit(ans[it.label]) }; }) }));
+  const extra = (f.answers || []).filter(a => !used[a.label] && a.value).map(a => ({ label: a.label, type: 'text', ...ppmSplit(a.value) }));
+  if (extra.length) secs.push({ title: 'Other', items: extra });
+  const all = secs.flatMap(s => s.items);
   const entry = f.entryId ? entries.find(e => e.id === f.entryId) : null;
   const ot = f.otRequestId ? overtimeRequests.find(o => o.id === f.otRequestId) : null;
-  const hours = [entry ? entry.hours + 'h' : '', ot ? ot.hours + 'h overtime' + (ot.timeRange ? ' (' + ot.timeRange + ')' : '') : ''].filter(Boolean).join(' + ');
-  const jt = ppmJobText(f);
+  return {
+    secs,
+    issues: all.filter(i => i.ans === 'No'),
+    counts: { ok: all.filter(i => i.ans && i.ans !== 'No').length, no: all.filter(i => i.ans === 'No').length, blank: all.filter(i => !i.ans).length },
+    hours: [entry ? entry.hours + 'h' : '', ot ? ot.hours + 'h overtime' + (ot.timeRange ? ' (' + ot.timeRange + ')' : '') : ''].filter(Boolean).join(' + '),
+    jobText: ppmJobText(f)
+  };
+}
+function renderPPMView(f) {
+  ppmViewing = f.id;
+  ppmViewForm = f;
+  const m = ppmViewModel(f);
+  const pill = i => i.ans === 'No' ? '<span class="pv-pill no">No</span>'
+    : !i.ans ? '<span class="pv-pill blank">Not checked</span>'
+    : i.ans === 'Yes' ? '<span class="pv-pill yes">Yes</span>'
+    : `<span class="pv-val">${escWO(i.ans)}</span>`;
+  const secs = m.secs.map(sec => `<div class="pv-sec"><div class="pv-sec-title">${escWO(sec.title)}</div><div class="pv-grid">` +
+    sec.items.map(i => `<div class="pv-item${i.ans === 'No' ? ' is-no' : ''}"><div class="pv-line"><span>${escWO(i.label)}</span>${pill(i)}</div>${i.note ? `<div class="pv-note">${escWO(i.note)}</div>` : ''}</div>`).join('') +
+    `</div></div>`).join('');
+  const block = (label, v) => `<div class="pv-text"><div class="pv-k">${label}</div><div>${v ? escWO(v) : '<span class="text-muted">None</span>'}</div></div>`;
   document.getElementById('ppm-view-body').innerHTML = `
-    <div class="row-between"><p class="section-heading" style="margin:0;">PPM form</p>${f.complete ? '<span class="ppm-tag ok">Complete</span>' : '<span class="ppm-tag bad">Incomplete</span>'}</div>
-    <div class="ppm-view-head">
-      <span>Property</span><span><b>${escWO(f.property)}</b></span>
-      <span>Job</span><span>${escWO(f.jobId)}${jt ? ' · ' + escWO(jt) : ''}</span>
-      <span>Worker</span><span>${escWO(f.worker)}</span>
-      <span>Date</span><span>${escWO(fmtShortDate(f.date))}${hours ? ' · ' + escWO(hours) : ''}</span>
-      <span>Submitted</span><span>${escWO(ppmWhen(f.submittedAt))}${f.updatedAt && f.updatedAt !== f.submittedAt ? ' (changed ' + escWO(ppmWhen(f.updatedAt)) + ')' : ''}</span>
+    <div class="pv-head">
+      <div>
+        <div class="pv-kicker">PPM inspection</div>
+        <div class="pv-prop">${escWO(f.property || 'No property')}</div>
+        <div class="pv-sub">${escWO(f.jobId)}${m.jobText ? ' · ' + escWO(m.jobText) : ''}</div>
+      </div>
+      <div class="pv-badges">${f.complete ? '<span class="ppm-tag ok">Complete</span>' : '<span class="ppm-tag bad">Incomplete</span>'}${f.signedOffAt ? '<span class="ppm-tag ok">Signed off</span>' : '<span class="ppm-tag wait">Awaiting sign-off</span>'}</div>
     </div>
-    ${f.complete ? '' : `<div class="ppm-incomplete"><label>Not fully completed — reason given</label><p class="ppm-view-text">${escWO(f.incompleteReason || 'No reason given')}</p></div>`}
+    <div class="pv-meta">
+      <div><div class="pv-k">Worker</div>${escWO(f.worker)}</div>
+      <div><div class="pv-k">Date</div>${escWO(ppmLongDate(f.date))}${m.hours ? ' · ' + escWO(m.hours) : ''}</div>
+      <div><div class="pv-k">Submitted</div>${escWO(ppmWhen(f.submittedAt))}${f.updatedAt && f.updatedAt !== f.submittedAt ? '<div class="text-muted" style="font-size:11px;">changed ' + escWO(ppmWhen(f.updatedAt)) + '</div>' : ''}</div>
+    </div>
+    <div class="pv-counts"><span><b>${m.counts.ok}</b> OK</span><span class="${m.counts.no ? 'c-no' : ''}"><b>${m.counts.no}</b> issue${m.counts.no === 1 ? '' : 's'}</span><span class="${m.counts.blank ? 'c-blank' : ''}"><b>${m.counts.blank}</b> not checked</span></div>
+    ${f.complete ? '' : `<div class="pv-alert"><div class="pv-k">Not fully completed — reason</div>${escWO(f.incompleteReason || 'No reason given')}</div>`}
+    ${m.issues.length ? `<div class="pv-issues"><div class="pv-k">Issues found</div>${m.issues.map(i => `<div class="pv-issue"><b>${escWO(i.label)}</b>${i.note ? ' — ' + escWO(i.note) : ' <span class="text-muted">(no detail given)</span>'}</div>`).join('')}</div>` : ''}
     ${secs}
-    ${txt('General notes', f.generalNotes)}
-    ${txt('Unchecked areas', f.uncheckedAreas)}
-    ${txt('Reasons', f.reasons)}
+    <div class="pv-texts">
+      ${block('General notes', f.generalNotes)}
+      ${block('Unchecked areas', f.uncheckedAreas)}
+      ${block('Reasons', f.reasons)}
+    </div>
     ${f.signedOffAt ? `<div class="ppm-signed">Signed off by <b>${escWO(f.signedOffBy)}</b> · ${escWO(ppmWhen(f.signedOffAt))}${f.signOffNote ? `<div style="margin-top:4px;color:var(--color-text-primary);">${escWO(f.signOffNote)}</div>` : ''}</div>` : ''}`;
   const sumF = ppmForms.find(x => x.id === f.id);
   if (sumF) Object.assign(sumF, { signedOffBy: f.signedOffBy, signedOffAt: f.signedOffAt, signOffNote: f.signOffNote, complete: f.complete });
   document.getElementById('ppm-view-actions').innerHTML = (f.signedOffAt ? '' : `<label style="margin-top:0;">Sign-off note (optional)</label><textarea id="ppm-signoff-note" rows="2"></textarea>`) + `
     <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:10px;flex-wrap:wrap;">
-      <button class="btn" onclick="printPPMView()">Print / Save PDF</button>
+      <button class="btn" id="ppm-export-btn" onclick="exportPPMPdf()">Export PDF</button>
       ${f.signedOffAt && isAdminUser() ? `<button class="btn" id="ppm-undo-btn" onclick="signOffPPM('${escWO(f.id)}', true)">Undo sign-off</button>` : ''}
       ${f.signedOffAt ? '' : `<button class="btn btn-primary" id="ppm-sign-btn" onclick="signOffPPM('${escWO(f.id)}', false)">Sign off</button>`}
       <button class="btn" onclick="closePPMView()">Close</button>
@@ -3027,11 +3098,122 @@ async function signOffPPM(id, undo) {
     if (btn) { btn.disabled = false; btn.textContent = undo ? 'Undo sign-off' : 'Sign off'; }
   }
 }
-function printPPMView() {
-  document.body.classList.add('ppm-printing');
-  const done = () => { document.body.classList.remove('ppm-printing'); window.removeEventListener('afterprint', done); };
-  window.addEventListener('afterprint', done);
-  window.print();
+function loadJsPDF() {
+  if (window.jspdf && window.jspdf.jsPDF) return Promise.resolve(window.jspdf.jsPDF);
+  return new Promise((resolve, reject) => {
+    const sc = document.createElement('script');
+    sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js';
+    sc.onload = () => resolve(window.jspdf.jsPDF);
+    sc.onerror = () => reject(new Error('Could not load the PDF library — check your connection'));
+    document.head.appendChild(sc);
+  });
+}
+async function exportPPMPdf() {
+  const f = ppmViewForm;
+  if (!f) return;
+  const btn = document.getElementById('ppm-export-btn');
+  if (btn) { btn.disabled = true; btn.textContent = 'Exporting…'; }
+  try {
+    const JsPDF = await loadJsPDF();
+    const doc = new JsPDF({ unit: 'mm', format: 'a4' });
+    const m = ppmViewModel(f);
+    const W = 210, L = 16, R = W - 16, CW = R - L, BOTTOM = 280;
+    const ink = [33, 37, 41], mute = [108, 117, 125], line = [222, 226, 230];
+    const green = [25, 118, 70], red = [180, 35, 24], amber = [133, 100, 4];
+    let y = 0;
+    const setC = c => doc.setTextColor(c[0], c[1], c[2]);
+    const fill = c => doc.setFillColor(c[0], c[1], c[2]);
+    const need = h => { if (y + h > BOTTOM) { doc.addPage(); y = 18; } };
+    const wrap = (t, w) => doc.splitTextToSize(String(t || ''), w);
+
+    fill([30, 41, 59]); doc.rect(0, 0, W, 30, 'F');
+    doc.setTextColor(255, 255, 255); doc.setFont('helvetica', 'bold'); doc.setFontSize(9);
+    doc.text('PPM INSPECTION REPORT', L, 11);
+    doc.setFontSize(17); doc.text(wrap(f.property || 'No property', CW - 40)[0], L, 20);
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(9.5);
+    doc.text(wrap(f.jobId + (m.jobText ? '  ·  ' + m.jobText : ''), CW - 40)[0], L, 26);
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(9);
+    const status = (f.complete ? 'COMPLETE' : 'INCOMPLETE') + '  ·  ' + (f.signedOffAt ? 'SIGNED OFF' : 'AWAITING SIGN-OFF');
+    doc.text(status, R, 11, { align: 'right' });
+    y = 38;
+
+    const meta = [['Worker', f.worker], ['Date', ppmLongDate(f.date) + (m.hours ? '  ·  ' + m.hours : '')], ['Submitted', ppmLongWhen(f.submittedAt)]];
+    const colW = CW / 3;
+    meta.forEach((p, i) => {
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(8); setC(mute); doc.text(p[0].toUpperCase(), L + i * colW, y);
+      doc.setFontSize(10.5); setC(ink); doc.text(String(p[1] || ''), L + i * colW, y + 5.5);
+    });
+    y += 11;
+    doc.setDrawColor(line[0], line[1], line[2]); doc.setLineWidth(0.3); doc.line(L, y, R, y); y += 6;
+    doc.setFontSize(9.5);
+    let x = L;
+    [[m.counts.ok + ' OK', green], [m.counts.no + (m.counts.no === 1 ? ' issue' : ' issues'), m.counts.no ? red : mute], [m.counts.blank + ' not checked', m.counts.blank ? amber : mute]].forEach(([t, c]) => {
+      doc.setFont('helvetica', 'bold'); setC(c); doc.text(t, x, y); x += doc.getTextWidth(t) + 10;
+    });
+    y += 6;
+
+    const box = (title, lines, c, bg) => {
+      doc.setFontSize(9.5);
+      const body = lines.flatMap(t => wrap(t, CW - 8));
+      const h = 9 + body.length * 4.6;
+      need(h + 3);
+      fill(bg); doc.setDrawColor(c[0], c[1], c[2]); doc.roundedRect(L, y, CW, h, 1.5, 1.5, 'FD');
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(8); setC(c); doc.text(title.toUpperCase(), L + 4, y + 5);
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(9.5); setC(ink); doc.text(body, L + 4, y + 10);
+      y += h + 4;
+    };
+    if (!f.complete) box('Not fully completed — reason', [f.incompleteReason || 'No reason given'], red, [253, 236, 234]);
+    if (m.issues.length) box('Issues found', m.issues.map(i => '• ' + i.label + (i.note ? ' — ' + i.note : '')), red, [255, 248, 247]);
+
+    m.secs.forEach(sec => {
+      need(16);
+      fill([241, 243, 245]); doc.rect(L, y, CW, 7, 'F');
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(8.5); setC([73, 80, 87]); doc.text(sec.title.toUpperCase(), L + 3, y + 4.8);
+      y += 7;
+      sec.items.forEach(i => {
+        doc.setFontSize(9.5);
+        const lab = wrap(i.label, CW * 0.6);
+        const note = i.note ? wrap(i.note, CW - 10) : [];
+        const h = Math.max(lab.length * 4.6, 4.6) + (note.length ? note.length * 4.3 + 1 : 0) + 3.4;
+        need(h);
+        doc.setFont('helvetica', 'normal'); setC(ink); doc.text(lab, L + 3, y + 5);
+        const a = i.ans || 'Not checked';
+        doc.setFont('helvetica', i.ans ? 'bold' : 'italic');
+        setC(i.ans === 'No' ? red : !i.ans ? amber : i.ans === 'Yes' ? green : ink);
+        doc.text(a, R - 3, y + 5, { align: 'right' });
+        if (note.length) { doc.setFont('helvetica', 'normal'); doc.setFontSize(9); setC(red); doc.text(note, L + 7, y + 5 + lab.length * 4.6); }
+        y += h;
+        doc.setDrawColor(line[0], line[1], line[2]); doc.line(L, y, R, y);
+      });
+      y += 4;
+    });
+
+    [['General notes', f.generalNotes], ['Unchecked areas', f.uncheckedAreas], ['Reasons', f.reasons]].forEach(([t, v]) => {
+      doc.setFontSize(9.5);
+      const body = wrap(v || 'None', CW);
+      need(8 + body.length * 4.6);
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(8); setC(mute); doc.text(t.toUpperCase(), L, y + 3);
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(9.5); setC(v ? ink : mute); doc.text(body, L, y + 8);
+      y += 9 + body.length * 4.6;
+    });
+
+    y += 2;
+    if (f.signedOffAt) box('Signed off', ['By ' + f.signedOffBy + ' on ' + ppmLongWhen(f.signedOffAt)].concat(f.signOffNote ? [f.signOffNote] : []), green, [237, 247, 241]);
+    else box('Sign-off', ['Not yet signed off by the office'], amber, [255, 248, 225]);
+
+    const pages = doc.getNumberOfPages();
+    for (let p = 1; p <= pages; p++) {
+      doc.setPage(p); doc.setFont('helvetica', 'normal'); doc.setFontSize(8); setC(mute);
+      doc.text('PPM ' + (f.property || '') + ' · ' + ppmLongDate(f.date), L, 290);
+      doc.text('Page ' + p + ' of ' + pages, R, 290, { align: 'right' });
+    }
+    const safe = s => String(s || '').replace(/[^A-Za-z0-9 _-]+/g, '').trim().replace(/\s+/g, ' ');
+    doc.save(('PPM ' + safe(f.property) + ' ' + (f.date || '')).trim() + '.pdf');
+  } catch (err) {
+    alert('Could not export the PDF: ' + (err.message || err));
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = 'Export PDF'; }
+  }
 }
 function fillJobDetails() {
   const id = document.getElementById('job-select').value;
@@ -3265,6 +3447,13 @@ async function submitEntry() {
   if (ppmRequired(jobId)) {
     if (isRecurringJobId(jobId) && !rjPropGetValue('rj-prop-worker')) { alert('Please select a property for this recurring job.'); return; }
     const form = ppmCollect();
+    if (form.noIssue.length) {
+      const el = document.getElementById('ppm-form');
+      el.querySelectorAll('.ppm-row').forEach(row => row.classList.toggle('ppm-missing', form.noIssue.indexOf(row.dataset.label) > -1));
+      const first = el.querySelector('.ppm-missing .ppm-issue'); if (first) first.focus();
+      alert('Please write what the issue is for each check marked No:\n\n' + form.noIssue.join('\n'));
+      return;
+    }
     if (!form.complete && !form.incompleteReason) {
       ppmShowIncomplete(form);
       alert('The PPM form is not fully completed.\n\nFill in the missing checks, or say why it could not be finished in the box at the bottom of the form.');
