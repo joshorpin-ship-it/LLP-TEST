@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- BUILD MARKER: NB-171 (Tablets: hours, comments and form boxes also scroll up when typing) -->
+<!-- BUILD MARKER: NB-172 (Forms: own tab, matched to time by form type, property and day) -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>TEST · Timesheet App</title>
@@ -724,12 +724,12 @@ label.ppm-label-missing { color: #b42318; }
 .ss-input { scroll-margin-top: 14px; }
 #worker-entries-section textarea, #worker-entries-section input { scroll-margin-top: 44px; }
 body.ss-lifting { padding-bottom: 75vh; }
-#wforms-modal { padding: 2vh 12px; padding: 2dvh 12px; overflow: hidden; }
-.wforms-box { max-width: 720px; width: 100%; max-height: 96vh; max-height: 96dvh; display: flex; flex-direction: column; overflow: hidden; }
-#wform-list, #wform-editor { display: flex; flex-direction: column; min-height: 0; flex: 1 1 auto; }
-#wform-list-body, .wform-scroll { overflow-y: auto; min-height: 0; flex: 1 1 auto; -webkit-overflow-scrolling: touch; }
-#wform-actions, #wform-ro-actions, #wform-list > .row-between { flex-shrink: 0; }
-#wform-actions, #wform-ro-actions { padding-top: 12px; margin-top: 0 !important; border-top: 0.5px solid var(--color-border-tertiary); }
+.wform-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin-bottom: 14px; }
+.wform-tile { padding: 16px 10px; border: 0.5px solid var(--color-border-secondary); border-radius: var(--border-radius-md); background: var(--color-background-secondary); font-family: inherit; font-size: 15px; font-weight: 600; cursor: pointer; color: var(--color-text-primary); }
+.wform-tile:active, .wform-tile:hover { background: var(--color-background-tertiary, #eee); }
+.wform-bar { position: sticky; bottom: 0; z-index: 2; display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 12px 0; margin-top: 12px; background: var(--color-background-primary); border-top: 0.5px solid var(--color-border-tertiary); }
+.form-note { margin-top: 10px; padding: 9px 12px; border-radius: var(--border-radius-md); background: var(--color-background-info, #eef4ff); color: var(--color-text-info, #1d4ed8); font-size: 13px; }
+.form-note a { text-decoration: underline; cursor: pointer; font-weight: 600; }
 .wform-item { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 12px; border: 0.5px solid var(--color-border-tertiary); border-radius: var(--border-radius-md); margin-bottom: 6px; cursor: pointer; font-size: 14px; }
 .wform-item:hover { background: var(--color-background-secondary); }
 .ppm-done { padding: 10px 12px; border-radius: var(--border-radius-md); background: var(--color-background-success); color: var(--color-text-success); font-size: 13px; }
@@ -813,6 +813,7 @@ body.ss-lifting { padding-bottom: 75vh; }
         <button class="active" id="wtab-log" onclick="switchWorkerTab('log')">Log Time</button>
         <button id="wtab-myweek" onclick="switchWorkerTab('myweek')">My Week</button>
         <button id="wtab-myjobs" onclick="switchWorkerTab('myjobs')">My Jobs</button>
+        <button id="wtab-forms" onclick="switchWorkerTab('forms')">Forms</button>
         <button id="wtab-c-wocreate" class="comms-tab" style="display:none;" onclick="commsGo('wocreate')">WO Creation</button>
         <button id="wtab-c-jobs" class="comms-tab" style="display:none;" onclick="commsGo('jobs')">Jobs</button>
         <button id="wtab-c-entries" class="comms-tab" style="display:none;" onclick="commsGo('entries')">Time Entries</button>
@@ -849,6 +850,30 @@ body.ss-lifting { padding-bottom: 75vh; }
         </div>
       </div>
 
+      <div id="worker-forms-section" style="display:none;">
+        <div class="card">
+          <div id="wform-list">
+            <p class="section-heading" style="margin:0 0 8px;">Start a form</p>
+            <div id="wform-tiles" class="wform-tiles"></div>
+            <div id="wform-list-body"></div>
+          </div>
+          <div id="wform-editor" style="display:none;">
+            <div id="wform-head">
+              <div class="grid2">
+                <div><label style="margin-top:0;">Date</label><input type="date" id="wform-date" onchange="wformMeta(); wformDirty = true;"></div>
+                <div id="rj-prop-wform" class="rj-prop-wrap" style="margin:0;"></div>
+              </div>
+            </div>
+            <div id="wform-body" class="ppm-form ppm-form-host" style="margin:12px 0 0;"></div>
+            <div id="wform-actions" class="wform-bar">
+              <button class="btn" id="wform-discard" onclick="wformDiscard()">Delete draft</button>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn" onclick="wformBack()">Back</button><button class="btn" onclick="wformSaveDraft(false)">Save draft</button><button class="btn btn-primary" onclick="wformSubmit()">Submit form</button></div>
+            </div>
+            <div id="wform-ro-actions" class="wform-bar" style="display:none;justify-content:flex-end;"><button class="btn" onclick="wformBack()">Back</button></div>
+          </div>
+        </div>
+      </div>
+
       <div id="toast-worker" class="toast">✓ Entry saved</div>
       <div id="toast-amended" class="toast toast-warning">✓ Entry amended</div>
       <div id="toast-error" class="toast toast-error">⚠ Saved locally — will sync when online</div>
@@ -865,11 +890,10 @@ body.ss-lifting { padding-bottom: 75vh; }
             <p class="text-muted" id="job-assigned" style="font-size:12px;margin-top:4px;"></p>
           </div>
           <button type="button" class="hold-raise" id="hold-raise-link" onclick="openHoldModal()">Job not listed? Raise a temporary WO</button>
-          <button type="button" class="hold-raise" id="wforms-link" style="display:none;margin-left:14px;" onclick="openWForms()">My forms</button>
           <div class="grid2">
             <div>
               <label>Date</label>
-              <input type="date" id="entry-date" autocomplete="off" onchange="renderEntriesByDate(); updateHoursPlaceholder(); ppmSyncInline(false)">
+              <input type="date" id="entry-date" autocomplete="off" onchange="renderEntriesByDate(); updateHoursPlaceholder()">
             </div>
             <div>
               <label>Hours</label>
@@ -1916,7 +1940,8 @@ function applyCommsMode(role) {
   // Comms use the office Jobs tab, which does everything My Jobs does and more
   document.getElementById('otab-c-myjobs').style.display = 'none';
   document.getElementById('wtab-myjobs').style.display = on ? 'none' : '';
-  if (on && document.getElementById('worker-myjobs-section').style.display === 'block') switchWorkerTab('log');
+  document.getElementById('wtab-forms').style.display = on ? 'none' : '';
+  if (on && (document.getElementById('worker-myjobs-section').style.display === 'block' || document.getElementById('worker-forms-section').style.display === 'block')) switchWorkerTab('log');
   document.querySelectorAll('[id^="otab-"]').forEach(b => {
     if (/^otab-c-/.test(b.id)) return;
     const t = b.id.slice(5);
@@ -2904,11 +2929,6 @@ function myForms() {
   });
   return Object.values(byId);
 }
-function myFormFor(jobId, date, property) {
-  const list = myForms().filter(f => f.jobId === jobId && f.date === date && (f.property || '') === (property || ''));
-  return list.find(f => f.status !== 'draft') || list.sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0))[0] || null;
-}
-
 // ── Rendering and reading a form ──────────────────────────────────
 function ppmFormHTML(type) {
   return `<p class="ppm-hint">Pressing No asks for the issue. Leave a check blank if you could not check it (e.g. room occupied).</p>` + formSections(type).map(sec => `
@@ -3031,69 +3051,72 @@ function ppmAutosave(from) {
 }
 document.addEventListener('input', e => { if (e.target.closest && e.target.closest('.ppm-form-host')) ppmAutosave(e.target); });
 
-// ── The form inside Log Time ──────────────────────────────────────
+// ── Forms and time: a form belongs to a worker, form type, property and day ──
+// Time against a job that needs a form is matched to the form by those four,
+// so the form can be filled in before or after the time is saved.
+const FORM_TODO_DAYS = 28;
+function formMatch(list, worker, type, date, property) {
+  const hits = list.filter(f => f.worker === worker && f.formType === type && f.date === date && (f.property || '') === (property || ''));
+  return hits.find(f => f.status !== 'draft') || hits.find(f => f.status === 'draft') || null;
+}
+function recProperty(rec) {
+  if (rec.property) return rec.property;
+  const j = jobs.find(x => x.id === rec.jobId);
+  return j ? (j.property || '') : '';
+}
+// undefined: no form needed. null: needed, none yet. Otherwise the form.
+function formForRec(rec, list) {
+  const type = jobFormType(rec.jobId);
+  if (!type) return undefined;
+  return formMatch(list, rec.worker, type, normaliseDate(rec.date), recProperty(rec));
+}
+function formTodoFrom() { return localDateStr(new Date(Date.now() - FORM_TODO_DAYS * 86400000)); }
+function formTagWorker(rec) {
+  const f = formForRec(rec, myForms());
+  if (f === undefined) return '';
+  const arg = escWO(JSON.stringify({ type: jobFormType(rec.jobId), date: normaliseDate(rec.date), property: recProperty(rec), jobId: rec.jobId }));
+  if (f && f.status !== 'draft') return `<button type="button" class="ppm-tag ok ppm-chip" onclick="wformFromRec(${arg})">Form submitted</button>`;
+  if (f) return `<button type="button" class="ppm-tag wait ppm-chip" onclick="wformFromRec(${arg})">Form draft</button>`;
+  return `<button type="button" class="ppm-tag bad ppm-chip" onclick="wformFromRec(${arg})">Form not completed</button>`;
+}
+// Time this worker logged in the last few weeks that still needs its form.
+function formTodo() {
+  if (!currentWorker) return [];
+  const from = formTodoFrom(), seen = {}, out = [];
+  const mine = myForms();
+  const recs = entries.filter(e => e.worker === currentWorker)
+    .concat(overtimeRequests.filter(o => o.worker === currentWorker && o.status !== 'declined'));
+  recs.forEach(rec => {
+    const ds = normaliseDate(rec.date);
+    if (ds < from) return;
+    const f = formForRec(rec, mine);
+    if (f !== null) return;
+    const type = jobFormType(rec.jobId), property = recProperty(rec);
+    const k = type + '|' + ds + '|' + property;
+    if (seen[k]) return;
+    seen[k] = 1;
+    out.push({ type, date: ds, property, jobId: rec.jobId });
+  });
+  return out.sort((a, b) => b.date.localeCompare(a.date));
+}
+
+// ── Log Time: just says which form the job needs ──────────────────
 function ppmShowFor(jobId) {
   const el = document.getElementById('ppm-form');
   if (!el) return;
   const type = jobFormType(jobId);
-  if (!type) { el.style.display = 'none'; el.innerHTML = ''; el.dataset.formId = ''; el.dataset.jobId = ''; return; }
-  ppmSyncInline(true);
-}
-// Matches the Log Time form to the job, date and property picked: carries on a
-// draft, or shows that the form is already done.
-function ppmSyncInline(force) {
-  const el = document.getElementById('ppm-form');
-  if (!el || !currentWorker) return;
-  const jobId = document.getElementById('job-select').value;
-  const type = jobFormType(jobId);
-  if (!type) return;
-  const date = document.getElementById('entry-date').value;
-  const property = isRecurringJobId(jobId) ? rjPropGetValue('rj-prop-worker') : '';
-  const cur = el.innerHTML && el.dataset.jobId === jobId && !el.dataset.done ? ppmCollect(el) : null;
-  const match = myFormFor(jobId, date, property);
-  if (match && match.status !== 'draft') {
-    el.dataset.done = '1';
-    Object.assign(el.dataset, { formId: match.id, formType: match.formType || type, jobId, date, property });
-    el.innerHTML = `<p class="ppm-title">${escWO(formLabel(match.formType || type))}</p><div class="ppm-done">Form already submitted for this property on this date. Your time will be linked to it.</div>`;
-    el.style.display = '';
-    return;
-  }
-  if (cur && cur.touched && !force) {
-    Object.assign(el.dataset, { date, property });
-    putLocalForm(ppmPayload(el, cur, 'draft'));
-    return;
-  }
-  if (!force && cur && !cur.touched && !match && el.dataset.formType === type) {
-    Object.assign(el.dataset, { date, property });
-    return;
-  }
-  delete el.dataset.done;
-  Object.assign(el.dataset, { formId: match ? match.id : 'ppm' + uid(), formType: type, jobId, date, property });
-  el.classList.add('ppm-form-host');
-  el.innerHTML = `<p class="ppm-title">${escWO(formLabel(type))}${match ? ' <span class="ppm-draft-tag">Carrying on your draft</span>' : ''}</p>` + ppmFormHTML(type);
-  if (match) ppmFill(el, match);
+  if (!type) { el.style.display = 'none'; el.innerHTML = ''; return; }
+  el.innerHTML = `<div class="form-note">This job needs a <b>${escWO(type)}</b> form for each property. Fill it in from the <a onclick="switchWorkerTab('forms')">Forms</a> tab, before or after saving your time.</div>`;
   el.style.display = '';
 }
-document.addEventListener('rjprop', e => { if (e.detail === 'rj-prop-worker' && document.getElementById('ppm-form').innerHTML) ppmSyncInline(false); });
 
-// ── "My forms": drafts and recent forms, outside Log Time ─────────
+// ── Forms tab ─────────────────────────────────────────────────────
 let wformDirty = false;
 function renderWFormsLink() {
-  const b = document.getElementById('wforms-link');
+  const b = document.getElementById('wtab-forms');
   if (!b) return;
-  const has = recurringJobs.some(j => j.active !== false && jobFormType(j.id));
-  const drafts = currentWorker ? myForms().filter(f => f.status === 'draft').length : 0;
-  b.style.display = has || drafts ? '' : 'none';
-  b.textContent = 'My forms' + (drafts ? ' (' + drafts + ' draft' + (drafts === 1 ? '' : 's') + ')' : '');
-}
-function openWForms() {
-  document.getElementById('wforms-modal').style.display = 'flex';
-  renderWFormsList();
-}
-function closeWForms() {
-  if (document.getElementById('wform-editor').style.display !== 'none' && !wformClose()) return;
-  document.getElementById('wforms-modal').style.display = 'none';
-  renderWFormsLink();
+  const n = formTodo().length;
+  b.innerHTML = 'Forms' + (n ? '<span class="tab-badge" title="' + n + ' still to fill in">' + n + '</span>' : '');
 }
 function wformShowEditorChrome() {
   document.getElementById('wform-head').style.display = '';
@@ -3105,21 +3128,32 @@ function renderWFormsList() {
   document.getElementById('wform-editor').style.display = 'none';
   document.getElementById('wform-list').style.display = '';
   const all = myForms();
+  const todo = formTodo();
   const drafts = all.filter(f => f.status === 'draft').sort((a, b) => String(b.date).localeCompare(String(a.date)));
   const done = all.filter(f => f.status !== 'draft').sort((a, b) => String(b.date).localeCompare(String(a.date)) || String(b.submittedAt || '').localeCompare(String(a.submittedAt || ''))).slice(0, 30);
-  const jobText = f => { const j = recurringJobs.find(x => x.id === f.jobId); return f.jobId + (j && j.description ? ' · ' + j.description : ''); };
-  const item = (f, right) => `<div class="wform-item" onclick="${f.status === 'draft' ? `wformOpen('${escWO(f.id)}')` : `wformView('${escWO(f.id)}')`}">
-      <div><b>${escWO(formLabel(f.formType))}</b> · ${escWO(f.property || 'No property yet')}<div class="text-muted" style="font-size:12px;">${escWO(fmtUKDate(f.date))} · ${escWO(jobText(f))}</div></div>${right}</div>`;
+  const row = (click, title, sub, right) => `<div class="wform-item" onclick="${click}"><div><b>${title}</b><div class="text-muted" style="font-size:12px;">${sub}</div></div>${right}</div>`;
+  const queued = id => syncQueue.some(q => q.action === 'savePPMForm' && q.payload && q.payload.form && q.payload.form.id === id);
+  document.getElementById('wform-tiles').innerHTML = formTypes().map(t => `<button type="button" class="wform-tile" onclick="wformStart(${escWO(JSON.stringify(t))})">${escWO(t)}</button>`).join('');
   document.getElementById('wform-list-body').innerHTML =
-    `<p class="ppm-sec-title" style="margin-top:4px;">Drafts</p>` +
-    (drafts.length ? drafts.map(f => item(f, '<span class="ppm-tag wait">Draft</span>')).join('') : '<p class="text-muted" style="font-size:13px;">No drafts.</p>') +
+    (todo.length ? `<p class="ppm-sec-title" style="margin-top:4px;">Needed for your time</p>` +
+      todo.map(t => row(`wformFromRec(${escWO(JSON.stringify(t))})`, escWO(formLabel(t.type)) + ' · ' + escWO(t.property || 'No property'), escWO(fmtUKDate(t.date)), '<span class="ppm-tag bad">Not completed</span>')).join('') : '') +
+    `<p class="ppm-sec-title" style="margin-top:16px;">Drafts</p>` +
+    (drafts.length ? drafts.map(f => row(`wformOpen('${escWO(f.id)}')`, escWO(formLabel(f.formType)) + ' · ' + escWO(f.property || 'No property yet'), escWO(fmtUKDate(f.date)), '<span class="ppm-tag wait">Draft</span>')).join('') : '<p class="text-muted" style="font-size:13px;">No drafts.</p>') +
     `<p class="ppm-sec-title" style="margin-top:16px;">Submitted</p>` +
-    (done.length ? done.map(f => item(f, f.signedOffAt ? '<span class="ppm-tag ok">Signed off</span>' : (syncQueue.some(q => q.action === 'savePPMForm' && q.payload && q.payload.form && q.payload.form.id === f.id) ? '<span class="ppm-tag wait">Waiting to sync</span>' : '<span class="ppm-tag wait">With the office</span>'))).join('') : '<p class="text-muted" style="font-size:13px;">Nothing submitted yet.</p>');
+    (done.length ? done.map(f => row(`wformView('${escWO(f.id)}')`, escWO(formLabel(f.formType)) + ' · ' + escWO(f.property), escWO(fmtUKDate(f.date)),
+      f.signedOffAt ? '<span class="ppm-tag ok">Signed off</span>' : queued(f.id) ? '<span class="ppm-tag wait">Waiting to sync</span>' : '<span class="ppm-tag wait">With the office</span>')).join('') : '<p class="text-muted" style="font-size:13px;">Nothing submitted yet.</p>');
+  renderWFormsLink();
 }
-function wformStart() {
-  const jobs = recurringJobs.filter(j => j.active !== false && jobFormType(j.id));
-  if (!jobs.length) { alert('No recurring jobs have a form set up yet.'); return; }
-  wformEdit({ id: 'ppm' + uid(), status: 'draft', jobId: jobs.length === 1 ? jobs[0].id : '', date: localDateStr(new Date()), property: '' }, true);
+function wformStart(type, preset) {
+  switchWorkerTab('forms');
+  wformEdit({ id: 'ppm' + uid(), status: 'draft', formType: type, date: (preset && preset.date) || localDateStr(new Date()), property: (preset && preset.property) || '', jobId: (preset && preset.jobId) || '' }, true);
+}
+// From a time entry or the to-do list: opens the matching form, or starts one filled in.
+function wformFromRec(t) {
+  const f = formMatch(myForms(), currentWorker, t.type, t.date, t.property);
+  if (f && f.status !== 'draft') { switchWorkerTab('forms'); wformView(f.id); return; }
+  if (f) { switchWorkerTab('forms'); wformEdit(f, false); return; }
+  wformStart(t.type, t);
 }
 function wformOpen(id) {
   const f = myForms().find(x => x.id === id);
@@ -3129,54 +3163,36 @@ function wformEdit(f, isNew) {
   document.getElementById('wform-list').style.display = 'none';
   document.getElementById('wform-editor').style.display = '';
   wformShowEditorChrome();
-  const sel = document.getElementById('wform-job');
-  const jobs = recurringJobs.filter(j => (j.active !== false && jobFormType(j.id)) || j.id === f.jobId);
-  sel.innerHTML = '<option value="">Select a job...</option>' + jobs.map(j => `<option value="${escWO(j.id)}">${escWO(j.id + ' · ' + (j.description || '') + ' (' + jobFormType(j.id) + ')')}</option>`).join('');
-  sel.value = f.jobId || '';
-  sel.disabled = !isNew && !!f.jobId;
   document.getElementById('wform-date').value = f.date || localDateStr(new Date());
   rjPropShow('rj-prop-wform');
   rjPropSetValue('rj-prop-wform', f.property || '');
-  if (!f.property && f.jobId) applyRjDefault('rj-prop-wform', f.jobId);
   const el = document.getElementById('wform-body');
-  el.dataset.formId = f.id;
-  el.dataset.loadedFrom = isNew ? '' : 'draft';
+  Object.assign(el.dataset, { formId: f.id, formType: f.formType || formTypes()[0], jobId: f.jobId || '', loadedFrom: isNew ? '' : 'draft' });
   document.getElementById('wform-discard').style.display = isNew ? 'none' : '';
   wformDirty = false;
-  wformRender(f);
-}
-function wformRender(f) {
-  const el = document.getElementById('wform-body');
-  const jobId = document.getElementById('wform-job').value;
-  const type = jobFormType(jobId) || (f && f.formType) || '';
-  const keep = !f && el.innerHTML && el.dataset.formType === type ? ppmCollect(el) : null;
-  Object.assign(el.dataset, { formType: type, jobId, date: document.getElementById('wform-date').value, property: rjPropGetValue('rj-prop-wform') });
-  if (!type) { el.innerHTML = '<p class="text-muted">Pick the job to see its form.</p>'; return; }
-  el.innerHTML = `<p class="ppm-title">${escWO(formLabel(type))}</p>` + ppmFormHTML(type);
-  ppmFill(el, f || keep);
+  wformMeta();
+  el.innerHTML = `<p class="ppm-title">${escWO(formLabel(el.dataset.formType))}</p>` + ppmFormHTML(el.dataset.formType);
+  ppmFill(el, f);
+  window.scrollTo({ top: 0 });
 }
 function wformMeta() {
   const el = document.getElementById('wform-body');
-  Object.assign(el.dataset, { jobId: document.getElementById('wform-job').value, date: document.getElementById('wform-date').value, property: rjPropGetValue('rj-prop-wform') });
+  Object.assign(el.dataset, { date: document.getElementById('wform-date').value, property: rjPropGetValue('rj-prop-wform') });
   return el;
 }
 document.addEventListener('rjprop', e => { if (e.detail === 'rj-prop-wform') { wformMeta(); wformDirty = true; } });
 // Leaving the editor keeps what was done as a draft, on the server too.
 function wformClose() {
   const el = wformMeta();
-  if (el.dataset.formType) {
+  if (el.dataset.formType && el.dataset.formId) {
     const f = ppmCollect(el);
-    if (f.touched && (wformDirty || !el.dataset.loadedFrom)) {
-      if (!el.dataset.jobId) { if (!confirm('This form has no job picked, so it cannot be kept. Close it anyway?')) return false; dropLocalForm(el.dataset.formId); }
-      else wformSaveDraft(true);
-    }
+    if (f.touched && (wformDirty || !el.dataset.loadedFrom)) wformSaveDraft(true);
   }
   renderWFormsList();
   return true;
 }
 async function wformSaveDraft(quiet) {
   const el = wformMeta();
-  if (!el.dataset.jobId) { alert('Pick the job first.'); return; }
   const f = ppmCollect(el);
   const payload = ppmPayload(el, f, 'draft');
   putLocalForm(payload);
@@ -3188,19 +3204,20 @@ async function wformSaveDraft(quiet) {
 }
 async function wformSubmit() {
   const el = wformMeta();
-  if (!el.dataset.jobId) { alert('Pick the job first.'); return; }
   if (!el.dataset.property) { alert('Please pick the property.'); return; }
   if (!el.dataset.date) { alert('Please pick the date.'); return; }
-  const other = myFormFor(el.dataset.jobId, el.dataset.date, el.dataset.property);
-  if (other && other.id !== el.dataset.formId && other.status !== 'draft') { alert('A form has already been submitted for this job, property and date.'); return; }
+  const other = formMatch(myForms(), currentWorker, el.dataset.formType, el.dataset.date, el.dataset.property);
+  if (other && other.id !== el.dataset.formId && other.status !== 'draft') { alert('A ' + formLabel(el.dataset.formType) + ' has already been submitted for this property on this date.'); return; }
   const f = ppmCollect(el);
   if (!ppmValidate(el, f)) return;
   if (!confirm('Submit this form? You will not be able to change it afterwards.')) return;
   const payload = ppmPayload(el, f, 'submitted');
   putLocalForm({ ...payload, submittedAt: new Date().toISOString() });
+  if (other && other.id !== el.dataset.formId && other.status === 'draft') { dropLocalForm(other.id); queueOrSend('deletePPMDraft', { id: other.id, worker: currentWorker }); }
   wformDirty = false;
-  el.dataset.loadedFrom = 'submitted';
+  el.dataset.formId = '';
   renderWFormsList();
+  renderEntriesByDate();
   const { synced } = await queueOrSend('savePPMForm', { form: payload });
   if (synced) setSyncStatus('worker', 'synced', formLabel(payload.formType) + ' submitted');
   else showQueueStatus();
@@ -3222,10 +3239,14 @@ async function wformDiscard() {
 }
 async function wformView(id) {
   const local = myLocalForms()[id];
-  if (local) { wformShowReadOnly({ ...local, answers: Object.keys(local.answers || {}).map(k => ({ label: k, value: local.answers[k] })) }); return; }
+  if (local && local.status !== 'draft') { wformShowReadOnly({ ...local, answers: Object.keys(local.answers || {}).map(k => ({ label: k, value: local.answers[k] })) }); return; }
   const body = document.getElementById('wform-body');
   document.getElementById('wform-list').style.display = 'none';
   document.getElementById('wform-editor').style.display = '';
+  document.getElementById('wform-head').style.display = 'none';
+  document.getElementById('wform-actions').style.display = 'none';
+  document.getElementById('wform-ro-actions').style.display = 'flex';
+  body.dataset.formType = '';
   body.innerHTML = '<p class="text-muted">Loading form…</p>';
   try {
     const res = await api('getPPMForm', { id });
@@ -3243,14 +3264,16 @@ function wformShowReadOnly(f) {
   document.getElementById('wform-ro-actions').style.display = 'flex';
   const el = document.getElementById('wform-body');
   el.dataset.formType = '';
+  el.dataset.formId = '';
   const m = ppmViewModel(f);
-  el.innerHTML = `<p class="ppm-title">${escWO(formLabel(f.formType))} · ${escWO(f.property)}</p><p class="text-muted" style="font-size:12px;margin:0 0 8px;">${escWO(fmtUKDate(f.date))} · submitted, so it can no longer be changed</p>` +
+  el.innerHTML = `<p class="ppm-title">${escWO(formLabel(f.formType))} · ${escWO(f.property)}</p><p class="text-muted" style="font-size:12px;margin:0 0 8px;">${escWO(fmtUKDate(f.date))} · ${f.signedOffAt ? 'signed off by the office' : 'submitted, so it can no longer be changed'}</p>` +
     m.secs.map(sec => `<div class="ppm-sec"><p class="ppm-sec-title">${escWO(sec.title)}</p>${sec.items.map(i => `<div class="ppm-row"><span class="ppm-label">${escWO(i.label)}${i.note ? `<div class="pv-note">${escWO(i.note)}</div>` : ''}</span><span class="pv-val">${escWO(i.ans || '—')}</span></div>`).join('')}</div>`).join('') +
     ['General notes:generalNotes', 'Unchecked areas:uncheckedAreas', 'Reason for unchecked areas:reasons'].map(p => { const [l, k] = p.split(':'); return `<p class="ppm-sec-title" style="margin-top:10px;">${l}</p><p class="ppm-view-text">${escWO(f[k] || 'None')}</p>`; }).join('');
+  window.scrollTo({ top: 0 });
 }
 function wformBack() {
-  if (document.getElementById('wform-body').dataset.formType) { if (!wformClose()) return; }
-  renderWFormsList();
+  if (document.getElementById('wform-body').dataset.formType) wformClose();
+  else renderWFormsList();
 }
 
 // ── PPM forms: office review and sign-off ─────────────────────────
@@ -3267,15 +3290,11 @@ function setPPMFromData(list) {
   ppmForms = Object.values(byId);
 }
 // The form for a time entry or overtime request: linked to it, or filled in for the same job, place and day.
-function ppmFormFor(rec, isOT) {
-  if (!rec) return null;
-  const same = f => f.worker === rec.worker && f.jobId === rec.jobId && f.date === normaliseDate(rec.date) && (f.property || '') === (rec.property || '');
-  return ppmForms.find(f => isOT ? f.otRequestId === rec.id : f.entryId === rec.id)
-    || ppmForms.find(f => !f.entryId && !f.otRequestId && same(f)) || null;
-}
 function ppmChip(rec, isOT) {
-  const f = ppmFormFor(rec, isOT);
-  if (!f) return '';
+  if (!rec || (isOT && rec.status === 'declined')) return '';
+  const f = formForRec(rec, ppmForms);
+  if (f === undefined) return '';
+  if (!f) return normaliseDate(rec.date) >= formTodoFrom() || !ppmOlderLoaded ? '<span class="ppm-tag bad">Form not completed</span>' : '';
   const cls = f.signedOffAt ? 'ok' : !f.complete ? 'bad' : 'wait';
   const txt = f.signedOffAt ? 'Form signed off' : !f.complete ? 'Form incomplete' : 'Form to sign off';
   return `<button type="button" class="ppm-tag ${cls} ppm-chip" onclick="openPPMView('${escWO(f.id)}')">${txt}</button>`;
@@ -3325,7 +3344,7 @@ function renderPPMTab() {
     list.map(f => `<tr class="ppm-click" onclick="openPPMView('${escWO(f.id)}')">
       <td style="white-space:nowrap;">${escWO(fmtShortDate(f.date))}</td>
       <td>${escWO(f.worker)}</td>
-      <td><b>${escWO(f.jobId)}</b><div class="text-muted" style="font-size:12px;">${escWO(ppmJobText(f).slice(0, 80))}</div></td>
+      <td>${f.jobId ? `<b>${escWO(f.jobId)}</b><div class="text-muted" style="font-size:12px;">${escWO(ppmJobText(f).slice(0, 80))}</div>` : '<span class="text-muted">—</span>'}</td>
       <td>${escWO(f.property)}</td>
       <td><div style="margin-bottom:3px;">${escWO(f.formType || 'PPM')}</div>${f.complete ? '<span class="ppm-tag ok">Complete</span>' : '<span class="ppm-tag bad">Incomplete</span>'}</td>
       <td>${f.signedOffAt ? `<span class="ppm-tag ok">Signed off</span><div class="text-muted" style="font-size:12px;">${escWO(f.signedOffBy)} · ${escWO(ppmWhen(f.signedOffAt))}</div>` : '<span class="ppm-tag wait">Awaiting</span>'}</td>
@@ -3389,8 +3408,11 @@ function ppmViewModel(f) {
   try { raised = JSON.parse(f.raisedWOs || '{}') || {}; } catch (e) { raised = {}; }
   secs.forEach(sec => sec.items.forEach(i => { i.wos = Array.isArray(raised[i.label]) ? raised[i.label] : []; }));
   const all = secs.flatMap(s => s.items);
-  const entry = f.entryId ? entries.find(e => e.id === f.entryId) : null;
-  const ot = f.otRequestId ? overtimeRequests.find(o => o.id === f.otRequestId) : null;
+  const same = rec => rec.worker === f.worker && normaliseDate(rec.date) === f.date && recProperty(rec) === (f.property || '') && jobFormType(rec.jobId) === f.formType;
+  const eh = entries.filter(same).reduce((t, e) => t + (parseFloat(e.hours) || 0), 0);
+  const oh = overtimeRequests.filter(o => o.status !== 'declined' && same(o)).reduce((t, o) => t + (parseFloat(o.hours) || 0), 0);
+  const entry = eh ? { hours: fmtHrs(eh) } : null;
+  const ot = oh ? { hours: fmtHrs(oh) } : null;
   return {
     secs,
     issues: all.filter(i => i.ans === 'No'),
@@ -3417,7 +3439,7 @@ function renderPPMView(f) {
       <div>
         <div class="pv-kicker">${escWO(formLabel(f.formType))}</div>
         <div class="pv-prop">${escWO(f.property || 'No property')}</div>
-        <div class="pv-sub">${escWO(f.jobId)}${m.jobText ? ' · ' + escWO(m.jobText) : ''}</div>
+        ${f.jobId ? `<div class="pv-sub">${escWO(f.jobId)}${m.jobText ? ' · ' + escWO(m.jobText) : ''}</div>` : ''}
       </div>
       <div class="pv-badges">${f.complete ? '<span class="ppm-tag ok">Complete</span>' : '<span class="ppm-tag bad">Incomplete</span>'}${f.signedOffAt ? '<span class="ppm-tag ok">Signed off</span>' : '<span class="ppm-tag wait">Awaiting sign-off</span>'}</div>
     </div>
@@ -3488,13 +3510,6 @@ async function ppmWOCreated(src, woId) {
   switchOfficeTab('ppm');
   openPPMView(src.formId);
 }
-// The form to send with a time entry: the whole form, or just the link to one already submitted.
-function ppmForEntry(p, link) {
-  if (p.link) return { id: p.id, formType: p.formType, worker: p.worker, jobId: p.jobId, date: p.date, property: p.property, status: 'submitted', linkOnly: true, ...link };
-  const f = { ...p, ...link };
-  putLocalForm({ ...f, submittedAt: new Date().toISOString() });
-  return f;
-}
 function ppmRefreshViews() {
   renderPPMBadge();
   if (document.getElementById('office-tab-ppm').style.display === 'block') renderPPMTab();
@@ -3550,7 +3565,7 @@ async function exportPPMPdf() {
     doc.text(formLabel(f.formType).toUpperCase(), L, 11);
     doc.setFontSize(17); doc.text(wrap(f.property || 'No property', CW - 40)[0], L, 20);
     doc.setFont('helvetica', 'normal'); doc.setFontSize(9.5);
-    doc.text(wrap(f.jobId + (m.jobText ? '  ·  ' + m.jobText : ''), CW - 40)[0], L, 26);
+    if (f.jobId) doc.text(wrap(f.jobId + (m.jobText ? '  ·  ' + m.jobText : ''), CW - 40)[0], L, 26);
     doc.setFont('helvetica', 'bold'); doc.setFontSize(9);
     const status = (f.complete ? 'COMPLETE' : 'INCOMPLETE') + '  ·  ' + (f.signedOffAt ? 'SIGNED OFF' : 'AWAITING SIGN-OFF');
     doc.text(status, R, 11, { align: 'right' });
@@ -3803,7 +3818,7 @@ async function confirmOvertime() {
 
     document.getElementById('overtime-modal').style.display = 'none';
     pendingOvertimeEntry = null;
-    const ppm = pendingPPM && pendingPPM.jobId === entry.jobId ? ppmForEntry(pendingPPM, { otRequestId: otRequest.id, entryId: normalPart ? normalPart.id : '' }) : null;
+    const ppm = null;
     pendingPPM = null;
     if (ppm) ppmShowFor('');
     document.getElementById('job-select').value = '';
@@ -3863,17 +3878,6 @@ async function submitEntry() {
   const isOvertime = isWeekend || (alreadyLogged + hours > workerDailyHours(currentWorker));
 
   pendingPPM = null;
-  if (ppmRequired(jobId)) {
-    if (isRecurringJobId(jobId) && !rjPropGetValue('rj-prop-worker')) { alert('Please select a property for this recurring job.'); return; }
-    ppmSyncInline(false);
-    const el = document.getElementById('ppm-form');
-    if (el.dataset.done) pendingPPM = { link: true, id: el.dataset.formId, formType: el.dataset.formType, worker: currentWorker, jobId, date: el.dataset.date, property: el.dataset.property || '' };
-    else {
-      const form = ppmCollect(el);
-      if (!ppmValidate(el, form)) return;
-      pendingPPM = ppmPayload(el, form, 'submitted');
-    }
-  }
 
   if (isOvertime) {
     if (isRecurringJobId(jobId) && !rjPropGetValue('rj-prop-worker')) { alert('Please select a property for this recurring job.'); return; }
@@ -3901,7 +3905,7 @@ async function submitEntry() {
     document.getElementById('entry-hours').value = '';
     document.getElementById('entry-comments').value = '';
     rjPropHide('rj-prop-worker');
-    const ppm = pendingPPM ? ppmForEntry(pendingPPM, { entryId: entry.id }) : null;
+    const ppm = null;
     pendingPPM = null;
     ppmShowFor('');
 
@@ -4162,6 +4166,7 @@ function renderWeek(wc) {
         <td style="padding:5px 10px;border-right:0.5px solid var(--color-border-tertiary);${otIdx === 0 ? '' : 'border-left:0.5px solid var(--color-border-tertiary);'}font-size:12px;vertical-align:middle;width:90px;overflow:hidden;">
           <div style="font-weight:600;">${o.jobId}</div>
           <span class="badge-amended-sm" style="${statusStyle}">${statusLabel}</span>
+          ${o.status !== 'declined' ? formTagWorker(o) : ''}
         </td>
         <td style="padding:5px 10px;border-right:0.5px solid var(--color-border-tertiary);font-size:12px;color:var(--color-text-secondary);vertical-align:middle;width:180px;${ND ? '' : 'white-space:nowrap;'}overflow:hidden;text-overflow:ellipsis;">${ND ? `<div class="ent-prop">${propLabel(o.property, 35)}</div><div class="ent-desc">${o.description || ''}</div>` : propLabel(o.property, 35)}</td>
         ${ND ? '' : `<td style="padding:5px 10px;border-right:0.5px solid var(--color-border-tertiary);font-size:12px;color:var(--color-text-secondary);vertical-align:middle;width:380px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${o.description || ''}</td>`}
@@ -4196,6 +4201,7 @@ function renderWeek(wc) {
           ${amended && !e.isOvertime ? `<span class="badge-amended-sm">Amended</span>` : ''}
           ${isPending ? `<span class="badge-amended-sm" style="background:var(--color-background-info);color:var(--color-text-info);">Pending</span>` : ''}
           ${e.isOvertime ? `<span class="badge-amended-sm" style="background:var(--color-background-success);color:var(--color-text-success);">⏱ Overtime</span>` : ''}
+          ${formTagWorker(e)}
         </td>
         <td style="padding:5px 10px;border-right:0.5px solid var(--color-border-tertiary);font-size:12px;color:var(--color-text-secondary);vertical-align:middle;width:180px;${ND ? '' : 'white-space:nowrap;'}overflow:hidden;text-overflow:ellipsis;">${ND ? `<div class="ent-prop">${propLabel(jobProperty, 35)}</div><div class="ent-desc">${jobDescription}</div>` : propLabel(jobProperty, 35)}</td>
         ${ND ? '' : `<td style="padding:5px 10px;border-right:0.5px solid var(--color-border-tertiary);font-size:12px;color:var(--color-text-secondary);vertical-align:middle;width:380px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
@@ -4270,6 +4276,7 @@ function renderWeek(wc) {
         <td style="padding:5px 10px;border-right:0.5px solid var(--color-border-tertiary);font-size:12px;vertical-align:middle;width:90px;overflow:hidden;">
           <div style="font-weight:600;">${o.jobId}</div>
           <span class="badge-amended-sm" style="${statusStyle}">${statusLabel}</span>
+          ${o.status !== 'declined' ? formTagWorker(o) : ''}
         </td>
         <td style="padding:5px 10px;border-right:0.5px solid var(--color-border-tertiary);font-size:12px;color:var(--color-text-secondary);vertical-align:middle;width:180px;${ND ? '' : 'white-space:nowrap;'}overflow:hidden;text-overflow:ellipsis;">${ND ? `<div class="ent-prop">${propLabel(o.property, 35)}</div><div class="ent-desc">${o.description || ''}</div>` : propLabel(o.property, 35)}</td>
         ${ND ? '' : `<td style="padding:5px 10px;border-right:0.5px solid var(--color-border-tertiary);font-size:12px;color:var(--color-text-secondary);vertical-align:middle;width:380px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${o.description || ''}</td>`}
@@ -4386,6 +4393,7 @@ function renderEntriesByDate() {
   const loading = loadHistory(wc, false, renderEntriesByDate);
   container.innerHTML = (loading ? historyNote(wc) : '') + renderWeek(wc);
   initInlineJobSelects();
+  if (currentWorker) renderWFormsLink();
 }
 function groupByDate(arr) {
   return arr.reduce((g, e) => {
@@ -9481,11 +9489,17 @@ function switchWorkerTab(tab) {
   document.getElementById('wtab-log').classList.toggle('active', tab === 'log');
   document.getElementById('wtab-myjobs').classList.toggle('active', tab === 'myjobs');
   document.getElementById('wtab-myweek').classList.toggle('active', tab === 'myweek');
+  document.getElementById('wtab-forms').classList.toggle('active', tab === 'forms');
+  const wf = document.getElementById('worker-forms-section');
+  if (wf.style.display === 'block' && tab !== 'forms' && document.getElementById('wform-body').dataset.formType) wformClose();
+  wf.style.display = tab === 'forms' ? 'block' : 'none';
   document.getElementById('worker-entries-section').style.display = tab === 'log' ? 'block' : 'none';
   document.getElementById('worker-myjobs-section').style.display = tab === 'myjobs' ? 'block' : 'none';
   document.getElementById('worker-myweek-section').style.display = tab === 'myweek' ? 'block' : 'none';
-  document.getElementById('worker-subtitle').textContent = tab === 'myjobs' ? 'Work orders assigned to you' : tab === 'myweek' ? 'Your schedule for the week' : 'Log time against a job';
+  document.getElementById('worker-subtitle').textContent = tab === 'myjobs' ? 'Work orders assigned to you' : tab === 'myweek' ? 'Your schedule for the week' : tab === 'forms' ? 'Property forms' : 'Log time against a job';
   if (tab === 'myjobs') renderWorkerJobs();
+  if (tab === 'forms') renderWFormsList();
+  if (tab === 'log') renderEntriesByDate();
   if (tab === 'myweek') renderWorkerWeek();
 }
 
@@ -11020,32 +11034,6 @@ async function reviewWeek(id, status, btn) {
 }
 
 </script>
-<div id="wforms-modal" class="sched-modal" style="display:none;">
-  <div class="card sched-modal-box wforms-box">
-    <div id="wform-list">
-      <div class="row-between" style="margin-bottom:10px;"><p class="section-heading" style="margin:0;">My forms</p>
-        <div style="display:flex;gap:8px;"><button class="btn btn-primary" onclick="wformStart()">Start a form</button><button class="btn" onclick="closeWForms()">Close</button></div></div>
-      <div id="wform-list-body"></div>
-    </div>
-    <div id="wform-editor" style="display:none;">
-     <div class="wform-scroll">
-      <div id="wform-head">
-        <div class="grid2">
-          <div><label style="margin-top:0;">Job</label><select id="wform-job" onchange="applyRjDefault('rj-prop-wform', this.value); wformRender(null); wformDirty = true;"></select></div>
-          <div><label style="margin-top:0;">Date</label><input type="date" id="wform-date" onchange="wformMeta(); wformDirty = true;"></div>
-        </div>
-        <div id="rj-prop-wform" class="rj-prop-wrap" style="margin:10px 0 0;"></div>
-      </div>
-      <div id="wform-body" class="ppm-form ppm-form-host" style="margin:12px 0;"></div>
-     </div>
-      <div id="wform-actions" style="display:flex;justify-content:space-between;gap:8px;margin-top:14px;flex-wrap:wrap;">
-        <button class="btn" id="wform-discard" onclick="wformDiscard()">Delete draft</button>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn" onclick="wformBack()">Back</button><button class="btn" onclick="wformSaveDraft(false)">Save draft</button><button class="btn btn-primary" onclick="wformSubmit()">Submit form</button></div>
-      </div>
-      <div id="wform-ro-actions" style="display:none;justify-content:flex-end;margin-top:14px;"><button class="btn" onclick="wformBack()">Back</button></div>
-    </div>
-  </div>
-</div>
 <div id="ppm-view-modal" class="sched-modal" style="display:none;" onmousedown="if(event.target===this)closePPMView()">
   <div class="card sched-modal-box ppm-view-box">
     <div id="ppm-view-body"></div>
