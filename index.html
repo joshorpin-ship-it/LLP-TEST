@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- BUILD MARKER: NB-168 (Forms: deleting a draft can no longer bring it back) -->
+<!-- BUILD MARKER: NB-169 (Forms: My forms window fits the screen, buttons always visible) -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>TEST · Timesheet App</title>
@@ -721,7 +721,12 @@ label.ppm-label-missing { color: #b42318; }
 @media (max-width: 700px) { .pv-grid, .pv-texts, .pv-meta { grid-template-columns: 1fr; } .pv-item:nth-child(odd) { border-right: none; } }
 .ppm-row { flex-wrap: wrap; }
 .ppm-issue { flex-basis: 100%; margin: 4px 0 2px; }
-.wforms-box { max-width: 720px; width: 100%; max-height: 92vh; overflow-y: auto; }
+#wforms-modal { padding: 2vh 12px; padding: 2dvh 12px; overflow: hidden; }
+.wforms-box { max-width: 720px; width: 100%; max-height: 96vh; max-height: 96dvh; display: flex; flex-direction: column; overflow: hidden; }
+#wform-list, #wform-editor { display: flex; flex-direction: column; min-height: 0; flex: 1 1 auto; }
+#wform-list-body, .wform-scroll { overflow-y: auto; min-height: 0; flex: 1 1 auto; -webkit-overflow-scrolling: touch; }
+#wform-actions, #wform-ro-actions, #wform-list > .row-between { flex-shrink: 0; }
+#wform-actions, #wform-ro-actions { padding-top: 12px; margin-top: 0 !important; border-top: 0.5px solid var(--color-border-tertiary); }
 .wform-item { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 12px; border: 0.5px solid var(--color-border-tertiary); border-radius: var(--border-radius-md); margin-bottom: 6px; cursor: pointer; font-size: 14px; }
 .wform-item:hover { background: var(--color-background-secondary); }
 .ppm-done { padding: 10px 12px; border-radius: var(--border-radius-md); background: var(--color-background-success); color: var(--color-text-success); font-size: 13px; }
@@ -10998,6 +11003,7 @@ async function reviewWeek(id, status, btn) {
       <div id="wform-list-body"></div>
     </div>
     <div id="wform-editor" style="display:none;">
+     <div class="wform-scroll">
       <div id="wform-head">
         <div class="grid2">
           <div><label style="margin-top:0;">Job</label><select id="wform-job" onchange="applyRjDefault('rj-prop-wform', this.value); wformRender(null); wformDirty = true;"></select></div>
@@ -11005,7 +11011,8 @@ async function reviewWeek(id, status, btn) {
         </div>
         <div id="rj-prop-wform" class="rj-prop-wrap" style="margin:10px 0 0;"></div>
       </div>
-      <div id="wform-body" class="ppm-form ppm-form-host" style="margin-top:12px;"></div>
+      <div id="wform-body" class="ppm-form ppm-form-host" style="margin:12px 0;"></div>
+     </div>
       <div id="wform-actions" style="display:flex;justify-content:space-between;gap:8px;margin-top:14px;flex-wrap:wrap;">
         <button class="btn" id="wform-discard" onclick="wformDiscard()">Delete draft</button>
         <div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn" onclick="wformBack()">Back</button><button class="btn" onclick="wformSaveDraft(false)">Save draft</button><button class="btn btn-primary" onclick="wformSubmit()">Submit form</button></div>
