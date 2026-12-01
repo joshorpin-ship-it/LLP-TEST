@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- BUILD MARKER: NB-172 (Forms: own tab, matched to time by form type, property and day) -->
+<!-- BUILD MARKER: NB-173 (Forms: smaller form tags fit the job column) -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>TEST · Timesheet App</title>
@@ -683,6 +683,7 @@ label.ppm-label-missing { color: #b42318; }
 .ppm-tag.bad { background: #fdecea; color: #b42318; }
 .ppm-tag.wait { background: #fff3cd; color: #856404; }
 .ppm-chip { border: none; cursor: pointer; font-family: inherit; margin: 2px 0; }
+.ppm-tag.ppm-mini { font-size: 9px; font-weight: 600; padding: 1px 5px; border-radius: 6px; white-space: normal; line-height: 1.25; max-width: 100%; text-align: left; box-sizing: border-box; display: inline-block; }
 .ppm-signed { margin-top: 14px; padding: 10px 12px; border-radius: var(--border-radius-md); background: var(--color-background-success); color: var(--color-text-success); font-size: 13px; }
 .ppm-view-box { max-width: 760px; }
 .pv-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding-bottom: 12px; border-bottom: 0.5px solid var(--color-border-secondary); }
@@ -3075,9 +3076,9 @@ function formTagWorker(rec) {
   const f = formForRec(rec, myForms());
   if (f === undefined) return '';
   const arg = escWO(JSON.stringify({ type: jobFormType(rec.jobId), date: normaliseDate(rec.date), property: recProperty(rec), jobId: rec.jobId }));
-  if (f && f.status !== 'draft') return `<button type="button" class="ppm-tag ok ppm-chip" onclick="wformFromRec(${arg})">Form submitted</button>`;
-  if (f) return `<button type="button" class="ppm-tag wait ppm-chip" onclick="wformFromRec(${arg})">Form draft</button>`;
-  return `<button type="button" class="ppm-tag bad ppm-chip" onclick="wformFromRec(${arg})">Form not completed</button>`;
+  if (f && f.status !== 'draft') return `<button type="button" class="ppm-tag ok ppm-chip ppm-mini" onclick="wformFromRec(${arg})">Form submitted</button>`;
+  if (f) return `<button type="button" class="ppm-tag wait ppm-chip ppm-mini" onclick="wformFromRec(${arg})">Form draft</button>`;
+  return `<button type="button" class="ppm-tag bad ppm-chip ppm-mini" onclick="wformFromRec(${arg})">Form not completed</button>`;
 }
 // Time this worker logged in the last few weeks that still needs its form.
 function formTodo() {
@@ -3294,10 +3295,10 @@ function ppmChip(rec, isOT) {
   if (!rec || (isOT && rec.status === 'declined')) return '';
   const f = formForRec(rec, ppmForms);
   if (f === undefined) return '';
-  if (!f) return normaliseDate(rec.date) >= formTodoFrom() || !ppmOlderLoaded ? '<span class="ppm-tag bad">Form not completed</span>' : '';
+  if (!f) return normaliseDate(rec.date) >= formTodoFrom() || !ppmOlderLoaded ? '<span class="ppm-tag bad ppm-mini">Form not completed</span>' : '';
   const cls = f.signedOffAt ? 'ok' : !f.complete ? 'bad' : 'wait';
   const txt = f.signedOffAt ? 'Form signed off' : !f.complete ? 'Form incomplete' : 'Form to sign off';
-  return `<button type="button" class="ppm-tag ${cls} ppm-chip" onclick="openPPMView('${escWO(f.id)}')">${txt}</button>`;
+  return `<button type="button" class="ppm-tag ${cls} ppm-chip ppm-mini" onclick="openPPMView('${escWO(f.id)}')">${txt}</button>`;
 }
 function renderPPMBadge() {
   const btn = document.getElementById('otab-ppm');
