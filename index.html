@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- BUILD MARKER: NB-167 (Forms: templates from sheet, drafts, submit without a time entry) -->
+<!-- BUILD MARKER: NB-168 (Forms: deleting a draft can no longer bring it back) -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>TEST · Timesheet App</title>
@@ -3012,7 +3012,7 @@ function ppmAutosave(from) {
   if (!el || !el.dataset.formId || el.dataset.readonly) return;
   clearTimeout(ppmAutosaveTimer);
   ppmAutosaveTimer = setTimeout(() => {
-    if (!el.dataset.formId || el.dataset.done) return;
+    if (!el.dataset.formId || !el.dataset.formType || el.dataset.done) return;
     const prev = myLocalForms()[el.dataset.formId];
     if (prev && prev.status !== 'draft') return;
     const f = ppmCollect(el);
@@ -3201,6 +3201,9 @@ async function wformDiscard() {
   const el = document.getElementById('wform-body');
   if (!confirm('Delete this draft?')) return;
   const id = el.dataset.formId;
+  clearTimeout(ppmAutosaveTimer);
+  el.dataset.formId = '';
+  el.innerHTML = '';
   dropLocalForm(id);
   ppmForms = ppmForms.filter(f => f.id !== id);
   wformDirty = false;
