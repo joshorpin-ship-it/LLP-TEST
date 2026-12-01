@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- BUILD MARKER: NB-166 (PPM: incomplete forms use Unchecked areas + Reason for unchecked areas) -->
+<!-- BUILD MARKER: NB-167 (Forms: templates from sheet, drafts, submit without a time entry) -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>TEST · Timesheet App</title>
@@ -672,7 +672,7 @@ label.sched-with-check { display: inline-flex; align-items: center; gap: 8px; ma
 .ppm-incomplete-note { margin-top: 10px; padding: 8px 10px; border: 0.5px solid #b42318; border-radius: var(--border-radius-md); background: #fff5f4; color: #b42318; font-size: 13px; }
 .ppm-field-missing { border-color: #b42318 !important; background: #fff5f4; }
 label.ppm-label-missing { color: #b42318; }
-.ppm-filters { padding: 0 1rem; display: grid; grid-template-columns: 200px 220px 1fr; gap: 10px; margin-bottom: 1rem; }
+.ppm-filters { padding: 0 1rem; display: grid; grid-template-columns: 180px 180px 200px 1fr; gap: 10px; margin-bottom: 1rem; }
 .ppm-table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .ppm-table th { text-align: left; font-size: 11px; font-weight: 600; color: var(--color-text-secondary); text-transform: uppercase; letter-spacing: .03em; padding: 6px 10px; border-bottom: 0.5px solid var(--color-border-secondary); }
 .ppm-table td { padding: 8px 10px; border-bottom: 0.5px solid var(--color-border-tertiary); vertical-align: top; }
@@ -721,6 +721,11 @@ label.ppm-label-missing { color: #b42318; }
 @media (max-width: 700px) { .pv-grid, .pv-texts, .pv-meta { grid-template-columns: 1fr; } .pv-item:nth-child(odd) { border-right: none; } }
 .ppm-row { flex-wrap: wrap; }
 .ppm-issue { flex-basis: 100%; margin: 4px 0 2px; }
+.wforms-box { max-width: 720px; width: 100%; max-height: 92vh; overflow-y: auto; }
+.wform-item { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 12px; border: 0.5px solid var(--color-border-tertiary); border-radius: var(--border-radius-md); margin-bottom: 6px; cursor: pointer; font-size: 14px; }
+.wform-item:hover { background: var(--color-background-secondary); }
+.ppm-done { padding: 10px 12px; border-radius: var(--border-radius-md); background: var(--color-background-success); color: var(--color-text-success); font-size: 13px; }
+.ppm-draft-tag { font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 9px; background: #fff3cd; color: #856404; margin-left: 6px; }
 .ppm-missing .ppm-issue { border-color: #b42318; }
 .ppm-hint { font-size: 12px; color: var(--color-text-secondary); margin: 0 0 4px; }
 .rj-prop-wrap { display: none; margin-bottom: 0.75rem; overflow: visible; }
@@ -852,10 +857,11 @@ label.ppm-label-missing { color: #b42318; }
             <p class="text-muted" id="job-assigned" style="font-size:12px;margin-top:4px;"></p>
           </div>
           <button type="button" class="hold-raise" id="hold-raise-link" onclick="openHoldModal()">Job not listed? Raise a temporary WO</button>
+          <button type="button" class="hold-raise" id="wforms-link" style="display:none;margin-left:14px;" onclick="openWForms()">My forms</button>
           <div class="grid2">
             <div>
               <label>Date</label>
-              <input type="date" id="entry-date" autocomplete="off" onchange="renderEntriesByDate(); updateHoursPlaceholder()">
+              <input type="date" id="entry-date" autocomplete="off" onchange="renderEntriesByDate(); updateHoursPlaceholder(); ppmSyncInline(false)">
             </div>
             <div>
               <label>Hours</label>
@@ -934,7 +940,7 @@ label.ppm-label-missing { color: #b42318; }
         <button onclick="switchOfficeTab('viewas')" id="otab-viewas" style="display:none;">View as Worker</button>
         <button onclick="switchOfficeTab('overtime')" id="otab-overtime">Overtime</button>
         <button onclick="switchOfficeTab('weekapprovals')" id="otab-weekapprovals">Weekly Approvals</button>
-        <button onclick="switchOfficeTab('ppm')" id="otab-ppm">PPM Forms</button>
+        <button onclick="switchOfficeTab('ppm')" id="otab-ppm">Forms</button>
         <button onclick="switchOfficeTab('notifs')" id="otab-notifs">Notifications</button>
         <button onclick="switchOfficeTab('recurring')" id="otab-recurring">Recurring Jobs</button>
         <button onclick="switchOfficeTab('workers')" id="otab-workers">Workers</button>
@@ -1331,7 +1337,10 @@ label.ppm-label-missing { color: #b42318; }
               <input type="text" id="rj-description" placeholder="e.g. Property Check">
             </div>
             <div id="rj-default-prop" class="rj-prop-wrap" data-label="Default location" data-optional="1" style="margin:12px 0 0;"></div>
-            <label class="wo-atp-check" style="margin-top:12px;"><input type="checkbox" id="rj-ppm"> PPM form required?</label>
+            <div style="margin-top:12px;max-width:320px;">
+              <label style="margin-top:0;">Form to fill in</label>
+              <select id="rj-ppm"></select>
+            </div>
             <div style="margin-top:12px;">
               <label style="margin-top:0;">Cost code <span style="color:var(--color-text-error)">*</span></label>
               <select id="rj-costcode"></select>
@@ -1431,10 +1440,11 @@ label.ppm-label-missing { color: #b42318; }
       <div id="office-tab-ppm" style="display:none;">
         <div class="card">
           <div class="row-between card-header">
-            <p class="section-heading">PPM Forms</p>
+            <p class="section-heading">Forms</p>
             <button class="btn btn-sm" id="ppm-older-btn" onclick="ppmLoadOlder()">Show older signed-off forms</button>
           </div>
           <div class="ppm-filters">
+            <div><label style="margin-top:0;">Form</label><select id="ppm-f-type" onchange="renderPPMTab()"></select></div>
             <div><label style="margin-top:0;">Status</label>
               <select id="ppm-f-status" onchange="renderPPMTab()">
                 <option value="waiting">Awaiting sign-off</option>
@@ -2835,30 +2845,96 @@ const PPM_FORM = [
     { label: 'Water Softener Salt Level', type: 'text' }, { label: 'Check BMS Fault Lights', type: 'yn' }] }
 ].map(sec => ({ ...sec, items: sec.items.map(it => typeof it === 'string' ? { label: it, type: 'yn' } : it) }));
 let pendingPPM = null;
+let formTemplates = (() => { try { return JSON.parse(localStorage.getItem('formTemplates') || '[]'); } catch (e) { return []; } })();
 
-function ppmRequired(jobId) { const j = recurringJobs.find(x => x.id === jobId); return !!(j && j.ppmForm); }
-function ppmShowFor(jobId) {
-  const el = document.getElementById('ppm-form');
-  if (!el) return;
-  if (!ppmRequired(jobId)) { el.style.display = 'none'; el.innerHTML = ''; delete el.dataset.job; return; }
-  if (el.dataset.job === jobId && el.innerHTML) { el.style.display = ''; return; }
-  el.dataset.job = jobId;
-  let n = 0;
-  el.innerHTML = `<p class="ppm-title">PPM form</p><p class="ppm-hint">Pressing No asks for the issue. Leave a check blank if you could not check it (e.g. room occupied).</p>` + PPM_FORM.map(sec => `
+// ── Form templates (from the FormTemplates tab) ───────────────────
+function setFormTemplatesFromData(data) {
+  if (!data || !Array.isArray(data.formTemplates)) return;
+  formTemplates = data.formTemplates;
+  try { localStorage.setItem('formTemplates', JSON.stringify(formTemplates)); } catch (e) {}
+}
+function formTypes() { return formTemplates.length ? formTemplates.map(t => t.type) : ['Weekend Cover']; }
+function formSections(type) {
+  const t = formTemplates.find(x => x.type === type);
+  if (t) return t.sections;
+  return formTemplates.length ? (formTemplates[0].sections || []) : PPM_FORM;
+}
+function jobFormType(jobId) {
+  const j = recurringJobs.find(x => x.id === jobId);
+  if (!j || !j.ppmForm) return '';
+  const v = String(j.ppmForm).trim();
+  return v.toUpperCase() === 'TRUE' ? formTypes()[0] : v;
+}
+function ppmRequired(jobId) { return !!jobFormType(jobId); }
+function formLabel(type) { return (type || 'PPM') + ' form'; }
+
+// ── This worker's forms: drafts and submitted ones not yet on the server ──
+function myFormsKey() { return 'formDrafts:' + currentWorker; }
+function myLocalForms() { try { return JSON.parse(localStorage.getItem(myFormsKey()) || '{}') || {}; } catch (e) { return {}; } }
+function saveMyLocalForms(m) { try { localStorage.setItem(myFormsKey(), JSON.stringify(m)); } catch (e) {} }
+function putLocalForm(f) {
+  if (f.status !== 'draft') clearTimeout(ppmAutosaveTimer); const m = myLocalForms(); m[f.id] = { ...f, savedAt: Date.now() }; saveMyLocalForms(m); }
+function dropLocalForm(id) { const m = myLocalForms(); delete m[id]; saveMyLocalForms(m); }
+function tidyLocalForms() {
+  if (!currentWorker) return;
+  const m = myLocalForms();
+  let changed = false;
+  const queued = new Set(syncQueue.filter(q => q.action === 'savePPMForm' && q.payload && q.payload.form).map(q => q.payload.form.id));
+  Object.values(m).forEach(f => {
+    if (f.status !== 'submitted' || queued.has(f.id)) return;
+    if (ppmForms.some(s => s.id === f.id && s.status !== 'draft')) { delete m[f.id]; changed = true; }
+  });
+  if (changed) saveMyLocalForms(m);
+}
+function myForms() {
+  const byId = {};
+  ppmForms.filter(f => f.worker === currentWorker).forEach(f => byId[f.id] = { ...f });
+  Object.values(myLocalForms()).forEach(f => {
+    const s = byId[f.id];
+    if (s && s.status !== 'draft') return;
+    byId[f.id] = { ...(s || {}), ...f };
+  });
+  return Object.values(byId);
+}
+function myFormFor(jobId, date, property) {
+  const list = myForms().filter(f => f.jobId === jobId && f.date === date && (f.property || '') === (property || ''));
+  return list.find(f => f.status !== 'draft') || list.sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0))[0] || null;
+}
+
+// ── Rendering and reading a form ──────────────────────────────────
+function ppmFormHTML(type) {
+  return `<p class="ppm-hint">Pressing No asks for the issue. Leave a check blank if you could not check it (e.g. room occupied).</p>` + formSections(type).map(sec => `
     <div class="ppm-sec"><p class="ppm-sec-title">${escWO(sec.title)}${sec.note ? ` <span>${escWO(sec.note)}</span>` : ''}</p>
-      ${sec.items.map(it => { const k = 'ppm' + (n++); return `<div class="ppm-row" data-label="${escWO(it.label)}" data-type="${it.type}">
+      ${sec.items.map(it => `<div class="ppm-row" data-label="${escWO(it.label)}" data-type="${it.type}">
         <span class="ppm-label">${escWO(it.label)}</span>
         ${it.type === 'yn'
           ? `<span class="ppm-yn"><button type="button" onclick="ppmPick(this,'Yes')">Yes</button><button type="button" onclick="ppmPick(this,'No')">No</button></span>
              <input type="text" class="ppm-issue" style="display:none;" placeholder="What is the issue?" oninput="ppmClearMissing(this)">`
-          : `<input type="text" class="ppm-text" id="${k}" oninput="ppmClearMissing(this)">`}
-      </div>`; }).join('')}
+          : `<input type="text" class="ppm-text" oninput="ppmClearMissing(this)">`}
+      </div>`).join('')}
     </div>`).join('') + `
-    <label>General notes</label><textarea id="ppm-notes" rows="2"></textarea>
-    <div id="ppm-incomplete" class="ppm-incomplete-note" style="display:none;">This form isn't fully completed — fill in the unchecked areas and the reason for them below.</div>
-    <label id="ppm-unchecked-label">Unchecked areas</label><textarea id="ppm-unchecked" rows="2" placeholder="Type any rooms or areas not checked" oninput="ppmFieldOk(this)"></textarea>
-    <label id="ppm-reasons-label">Reason for unchecked areas</label><textarea id="ppm-reasons" rows="2" placeholder="e.g. property occupied, no access" oninput="ppmFieldOk(this)"></textarea>`;
-  el.style.display = '';
+    <label>General notes</label><textarea class="ppm-f-notes" rows="2"></textarea>
+    <div class="ppm-incomplete-note ppm-f-incomplete" style="display:none;">This form isn't fully completed — fill in the unchecked areas and the reason for them below.</div>
+    <label>Unchecked areas</label><textarea class="ppm-f-unchecked" rows="2" placeholder="Type any rooms or areas not checked" oninput="ppmFieldOk(this)"></textarea>
+    <label>Reason for unchecked areas</label><textarea class="ppm-f-reasons" rows="2" placeholder="e.g. property occupied, no access" oninput="ppmFieldOk(this)"></textarea>`;
+}
+function ppmFill(el, f) {
+  if (!f) return;
+  const ans = f.answers || {};
+  el.querySelectorAll('.ppm-row').forEach(row => {
+    const v = ans[row.dataset.label] || '';
+    if (row.dataset.type === 'yn') {
+      const sp = ppmSplit(v);
+      const wrap = row.querySelector('.ppm-yn');
+      wrap.dataset.value = sp.ans === 'Yes' || sp.ans === 'No' ? sp.ans : '';
+      wrap.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.textContent === wrap.dataset.value));
+      const issue = row.querySelector('.ppm-issue');
+      issue.value = sp.note; issue.style.display = wrap.dataset.value === 'No' ? '' : 'none';
+    } else row.querySelector('input').value = v;
+  });
+  el.querySelector('.ppm-f-notes').value = f.generalNotes || '';
+  el.querySelector('.ppm-f-unchecked').value = f.uncheckedAreas || '';
+  el.querySelector('.ppm-f-reasons').value = f.reasons || '';
 }
 function ppmPick(btn, v) {
   const wrap = btn.parentElement;
@@ -2872,12 +2948,12 @@ function ppmPick(btn, v) {
     if (on) issue.focus();
   }
   ppmClearMissing(btn);
+  ppmAutosave(btn);
 }
 function ppmClearMissing(el) { const row = el.closest('.ppm-row'); if (row) row.classList.remove('ppm-missing'); }
-function ppmCollect() {
-  const el = document.getElementById('ppm-form');
+function ppmCollect(el) {
   const answers = {};
-  let missing = 0;
+  let missing = 0, filled = 0;
   const noIssue = [];
   el.querySelectorAll('.ppm-row').forEach(row => {
     let v = row.dataset.type === 'yn' ? (row.querySelector('.ppm-yn').dataset.value || '') : row.querySelector('input').value.trim();
@@ -2886,30 +2962,284 @@ function ppmCollect() {
       if (issue) v = 'No' + PPM_NO_SEP + issue; else noIssue.push(row.dataset.label);
     }
     answers[row.dataset.label] = v;
-    if (!v) missing++;
+    if (v) filled++; else missing++;
   });
-  const val = id => (document.getElementById(id) || {}).value ? document.getElementById(id).value.trim() : '';
-  return { answers, complete: missing === 0, missing, noIssue,
-    generalNotes: val('ppm-notes'), uncheckedAreas: val('ppm-unchecked'), reasons: val('ppm-reasons'),
-    incompleteReason: missing ? val('ppm-reasons') : '' };
+  const val = c => { const t = el.querySelector(c); return t ? t.value.trim() : ''; };
+  const f = { answers, complete: missing === 0, missing, noIssue,
+    generalNotes: val('.ppm-f-notes'), uncheckedAreas: val('.ppm-f-unchecked'), reasons: val('.ppm-f-reasons') };
+  f.incompleteReason = missing ? f.reasons : '';
+  f.touched = !!(filled || f.generalNotes || f.uncheckedAreas || f.reasons);
+  return f;
 }
 function ppmFieldOk(el) {
   el.classList.remove('ppm-field-missing');
-  const lab = document.getElementById(el.id + '-label');
-  if (lab) lab.classList.remove('ppm-label-missing');
+  const lab = el.previousElementSibling;
+  if (lab && lab.tagName === 'LABEL') lab.classList.remove('ppm-label-missing');
 }
-function ppmShowIncomplete(form) {
+// Checks a filled-in form can be submitted; flags what is missing and says so.
+function ppmValidate(el, form) {
+  if (form.noIssue.length) {
+    el.querySelectorAll('.ppm-row').forEach(row => row.classList.toggle('ppm-missing', form.noIssue.indexOf(row.dataset.label) > -1));
+    const first = el.querySelector('.ppm-missing .ppm-issue'); if (first) first.focus();
+    alert('Please write what the issue is for each check marked No:\n\n' + form.noIssue.join('\n'));
+    return false;
+  }
+  if (!form.complete && (!form.uncheckedAreas || !form.reasons)) {
+    el.querySelectorAll('.ppm-row').forEach(row => row.classList.toggle('ppm-missing', !form.answers[row.dataset.label]));
+    el.querySelector('.ppm-f-incomplete').style.display = '';
+    let first = null;
+    [['.ppm-f-unchecked', form.uncheckedAreas], ['.ppm-f-reasons', form.reasons]].forEach(([c, v]) => {
+      const t = el.querySelector(c);
+      t.classList.toggle('ppm-field-missing', !v);
+      t.previousElementSibling.classList.toggle('ppm-label-missing', !v);
+      if (!v && !first) first = t;
+    });
+    if (first) first.focus();
+    alert('The form is not fully completed.\n\nFill in the missing checks, or fill in "Unchecked areas" and "Reason for unchecked areas" at the bottom of the form.');
+    return false;
+  }
+  return true;
+}
+function ppmPayload(el, form, status) {
+  const { touched, missing, noIssue, ...rest } = form;
+  return { ...rest, id: el.dataset.formId, formType: el.dataset.formType, status, worker: currentWorker,
+    jobId: el.dataset.jobId, date: el.dataset.date, property: el.dataset.property || '' };
+}
+// Keeps a copy on the tablet as they go, so closing the app loses nothing.
+let ppmAutosaveTimer = null;
+function ppmAutosave(from) {
+  const el = from && from.closest ? from.closest('.ppm-form-host') : null;
+  if (!el || !el.dataset.formId || el.dataset.readonly) return;
+  clearTimeout(ppmAutosaveTimer);
+  ppmAutosaveTimer = setTimeout(() => {
+    if (!el.dataset.formId || el.dataset.done) return;
+    const prev = myLocalForms()[el.dataset.formId];
+    if (prev && prev.status !== 'draft') return;
+    const f = ppmCollect(el);
+    if (!f.touched) return;
+    putLocalForm(ppmPayload(el, f, 'draft'));
+    if (el.id === 'wform-body') wformDirty = true;
+  }, 500);
+}
+document.addEventListener('input', e => { if (e.target.closest && e.target.closest('.ppm-form-host')) ppmAutosave(e.target); });
+
+// ── The form inside Log Time ──────────────────────────────────────
+function ppmShowFor(jobId) {
   const el = document.getElementById('ppm-form');
-  el.querySelectorAll('.ppm-row').forEach(row => row.classList.toggle('ppm-missing', !form.answers[row.dataset.label]));
-  document.getElementById('ppm-incomplete').style.display = '';
-  let first = null;
-  [['ppm-unchecked', form.uncheckedAreas], ['ppm-reasons', form.reasons]].forEach(([id, v]) => {
-    const t = document.getElementById(id);
-    t.classList.toggle('ppm-field-missing', !v);
-    document.getElementById(id + '-label').classList.toggle('ppm-label-missing', !v);
-    if (!v && !first) first = t;
-  });
-  if (first) first.focus();
+  if (!el) return;
+  const type = jobFormType(jobId);
+  if (!type) { el.style.display = 'none'; el.innerHTML = ''; el.dataset.formId = ''; el.dataset.jobId = ''; return; }
+  ppmSyncInline(true);
+}
+// Matches the Log Time form to the job, date and property picked: carries on a
+// draft, or shows that the form is already done.
+function ppmSyncInline(force) {
+  const el = document.getElementById('ppm-form');
+  if (!el || !currentWorker) return;
+  const jobId = document.getElementById('job-select').value;
+  const type = jobFormType(jobId);
+  if (!type) return;
+  const date = document.getElementById('entry-date').value;
+  const property = isRecurringJobId(jobId) ? rjPropGetValue('rj-prop-worker') : '';
+  const cur = el.innerHTML && el.dataset.jobId === jobId && !el.dataset.done ? ppmCollect(el) : null;
+  const match = myFormFor(jobId, date, property);
+  if (match && match.status !== 'draft') {
+    el.dataset.done = '1';
+    Object.assign(el.dataset, { formId: match.id, formType: match.formType || type, jobId, date, property });
+    el.innerHTML = `<p class="ppm-title">${escWO(formLabel(match.formType || type))}</p><div class="ppm-done">Form already submitted for this property on this date. Your time will be linked to it.</div>`;
+    el.style.display = '';
+    return;
+  }
+  if (cur && cur.touched && !force) {
+    Object.assign(el.dataset, { date, property });
+    putLocalForm(ppmPayload(el, cur, 'draft'));
+    return;
+  }
+  if (!force && cur && !cur.touched && !match && el.dataset.formType === type) {
+    Object.assign(el.dataset, { date, property });
+    return;
+  }
+  delete el.dataset.done;
+  Object.assign(el.dataset, { formId: match ? match.id : 'ppm' + uid(), formType: type, jobId, date, property });
+  el.classList.add('ppm-form-host');
+  el.innerHTML = `<p class="ppm-title">${escWO(formLabel(type))}${match ? ' <span class="ppm-draft-tag">Carrying on your draft</span>' : ''}</p>` + ppmFormHTML(type);
+  if (match) ppmFill(el, match);
+  el.style.display = '';
+}
+document.addEventListener('rjprop', e => { if (e.detail === 'rj-prop-worker' && document.getElementById('ppm-form').innerHTML) ppmSyncInline(false); });
+
+// ── "My forms": drafts and recent forms, outside Log Time ─────────
+let wformDirty = false;
+function renderWFormsLink() {
+  const b = document.getElementById('wforms-link');
+  if (!b) return;
+  const has = recurringJobs.some(j => j.active !== false && jobFormType(j.id));
+  const drafts = currentWorker ? myForms().filter(f => f.status === 'draft').length : 0;
+  b.style.display = has || drafts ? '' : 'none';
+  b.textContent = 'My forms' + (drafts ? ' (' + drafts + ' draft' + (drafts === 1 ? '' : 's') + ')' : '');
+}
+function openWForms() {
+  document.getElementById('wforms-modal').style.display = 'flex';
+  renderWFormsList();
+}
+function closeWForms() {
+  if (document.getElementById('wform-editor').style.display !== 'none' && !wformClose()) return;
+  document.getElementById('wforms-modal').style.display = 'none';
+  renderWFormsLink();
+}
+function wformShowEditorChrome() {
+  document.getElementById('wform-head').style.display = '';
+  document.getElementById('wform-actions').style.display = 'flex';
+  document.getElementById('wform-ro-actions').style.display = 'none';
+}
+function renderWFormsList() {
+  wformShowEditorChrome();
+  document.getElementById('wform-editor').style.display = 'none';
+  document.getElementById('wform-list').style.display = '';
+  const all = myForms();
+  const drafts = all.filter(f => f.status === 'draft').sort((a, b) => String(b.date).localeCompare(String(a.date)));
+  const done = all.filter(f => f.status !== 'draft').sort((a, b) => String(b.date).localeCompare(String(a.date)) || String(b.submittedAt || '').localeCompare(String(a.submittedAt || ''))).slice(0, 30);
+  const jobText = f => { const j = recurringJobs.find(x => x.id === f.jobId); return f.jobId + (j && j.description ? ' · ' + j.description : ''); };
+  const item = (f, right) => `<div class="wform-item" onclick="${f.status === 'draft' ? `wformOpen('${escWO(f.id)}')` : `wformView('${escWO(f.id)}')`}">
+      <div><b>${escWO(formLabel(f.formType))}</b> · ${escWO(f.property || 'No property yet')}<div class="text-muted" style="font-size:12px;">${escWO(fmtUKDate(f.date))} · ${escWO(jobText(f))}</div></div>${right}</div>`;
+  document.getElementById('wform-list-body').innerHTML =
+    `<p class="ppm-sec-title" style="margin-top:4px;">Drafts</p>` +
+    (drafts.length ? drafts.map(f => item(f, '<span class="ppm-tag wait">Draft</span>')).join('') : '<p class="text-muted" style="font-size:13px;">No drafts.</p>') +
+    `<p class="ppm-sec-title" style="margin-top:16px;">Submitted</p>` +
+    (done.length ? done.map(f => item(f, f.signedOffAt ? '<span class="ppm-tag ok">Signed off</span>' : (syncQueue.some(q => q.action === 'savePPMForm' && q.payload && q.payload.form && q.payload.form.id === f.id) ? '<span class="ppm-tag wait">Waiting to sync</span>' : '<span class="ppm-tag wait">With the office</span>'))).join('') : '<p class="text-muted" style="font-size:13px;">Nothing submitted yet.</p>');
+}
+function wformStart() {
+  const jobs = recurringJobs.filter(j => j.active !== false && jobFormType(j.id));
+  if (!jobs.length) { alert('No recurring jobs have a form set up yet.'); return; }
+  wformEdit({ id: 'ppm' + uid(), status: 'draft', jobId: jobs.length === 1 ? jobs[0].id : '', date: localDateStr(new Date()), property: '' }, true);
+}
+function wformOpen(id) {
+  const f = myForms().find(x => x.id === id);
+  if (f) wformEdit(f, false);
+}
+function wformEdit(f, isNew) {
+  document.getElementById('wform-list').style.display = 'none';
+  document.getElementById('wform-editor').style.display = '';
+  wformShowEditorChrome();
+  const sel = document.getElementById('wform-job');
+  const jobs = recurringJobs.filter(j => (j.active !== false && jobFormType(j.id)) || j.id === f.jobId);
+  sel.innerHTML = '<option value="">Select a job...</option>' + jobs.map(j => `<option value="${escWO(j.id)}">${escWO(j.id + ' · ' + (j.description || '') + ' (' + jobFormType(j.id) + ')')}</option>`).join('');
+  sel.value = f.jobId || '';
+  sel.disabled = !isNew && !!f.jobId;
+  document.getElementById('wform-date').value = f.date || localDateStr(new Date());
+  rjPropShow('rj-prop-wform');
+  rjPropSetValue('rj-prop-wform', f.property || '');
+  if (!f.property && f.jobId) applyRjDefault('rj-prop-wform', f.jobId);
+  const el = document.getElementById('wform-body');
+  el.dataset.formId = f.id;
+  el.dataset.loadedFrom = isNew ? '' : 'draft';
+  document.getElementById('wform-discard').style.display = isNew ? 'none' : '';
+  wformDirty = false;
+  wformRender(f);
+}
+function wformRender(f) {
+  const el = document.getElementById('wform-body');
+  const jobId = document.getElementById('wform-job').value;
+  const type = jobFormType(jobId) || (f && f.formType) || '';
+  const keep = !f && el.innerHTML && el.dataset.formType === type ? ppmCollect(el) : null;
+  Object.assign(el.dataset, { formType: type, jobId, date: document.getElementById('wform-date').value, property: rjPropGetValue('rj-prop-wform') });
+  if (!type) { el.innerHTML = '<p class="text-muted">Pick the job to see its form.</p>'; return; }
+  el.innerHTML = `<p class="ppm-title">${escWO(formLabel(type))}</p>` + ppmFormHTML(type);
+  ppmFill(el, f || keep);
+}
+function wformMeta() {
+  const el = document.getElementById('wform-body');
+  Object.assign(el.dataset, { jobId: document.getElementById('wform-job').value, date: document.getElementById('wform-date').value, property: rjPropGetValue('rj-prop-wform') });
+  return el;
+}
+document.addEventListener('rjprop', e => { if (e.detail === 'rj-prop-wform') { wformMeta(); wformDirty = true; } });
+// Leaving the editor keeps what was done as a draft, on the server too.
+function wformClose() {
+  const el = wformMeta();
+  if (el.dataset.formType) {
+    const f = ppmCollect(el);
+    if (f.touched && (wformDirty || !el.dataset.loadedFrom)) {
+      if (!el.dataset.jobId) { if (!confirm('This form has no job picked, so it cannot be kept. Close it anyway?')) return false; dropLocalForm(el.dataset.formId); }
+      else wformSaveDraft(true);
+    }
+  }
+  renderWFormsList();
+  return true;
+}
+async function wformSaveDraft(quiet) {
+  const el = wformMeta();
+  if (!el.dataset.jobId) { alert('Pick the job first.'); return; }
+  const f = ppmCollect(el);
+  const payload = ppmPayload(el, f, 'draft');
+  putLocalForm(payload);
+  wformDirty = false;
+  el.dataset.loadedFrom = 'draft';
+  document.getElementById('wform-discard').style.display = '';
+  queueOrSend('savePPMForm', { form: payload });
+  if (!quiet) setSyncStatus('worker', 'synced', 'Draft saved');
+}
+async function wformSubmit() {
+  const el = wformMeta();
+  if (!el.dataset.jobId) { alert('Pick the job first.'); return; }
+  if (!el.dataset.property) { alert('Please pick the property.'); return; }
+  if (!el.dataset.date) { alert('Please pick the date.'); return; }
+  const other = myFormFor(el.dataset.jobId, el.dataset.date, el.dataset.property);
+  if (other && other.id !== el.dataset.formId && other.status !== 'draft') { alert('A form has already been submitted for this job, property and date.'); return; }
+  const f = ppmCollect(el);
+  if (!ppmValidate(el, f)) return;
+  if (!confirm('Submit this form? You will not be able to change it afterwards.')) return;
+  const payload = ppmPayload(el, f, 'submitted');
+  putLocalForm({ ...payload, submittedAt: new Date().toISOString() });
+  wformDirty = false;
+  el.dataset.loadedFrom = 'submitted';
+  renderWFormsList();
+  const { synced } = await queueOrSend('savePPMForm', { form: payload });
+  if (synced) setSyncStatus('worker', 'synced', formLabel(payload.formType) + ' submitted');
+  else showQueueStatus();
+}
+async function wformDiscard() {
+  const el = document.getElementById('wform-body');
+  if (!confirm('Delete this draft?')) return;
+  const id = el.dataset.formId;
+  dropLocalForm(id);
+  ppmForms = ppmForms.filter(f => f.id !== id);
+  wformDirty = false;
+  el.dataset.loadedFrom = '';
+  el.dataset.formType = '';
+  renderWFormsList();
+  queueOrSend('deletePPMDraft', { id, worker: currentWorker });
+}
+async function wformView(id) {
+  const local = myLocalForms()[id];
+  if (local) { wformShowReadOnly({ ...local, answers: Object.keys(local.answers || {}).map(k => ({ label: k, value: local.answers[k] })) }); return; }
+  const body = document.getElementById('wform-body');
+  document.getElementById('wform-list').style.display = 'none';
+  document.getElementById('wform-editor').style.display = '';
+  body.innerHTML = '<p class="text-muted">Loading form…</p>';
+  try {
+    const res = await api('getPPMForm', { id });
+    if (!res || !res.form) throw new Error((res && res.error) || 'No reply');
+    wformShowReadOnly(res.form);
+  } catch (err) {
+    body.innerHTML = `<p style="color:var(--color-text-error);">Could not open the form: ${escWO(err.message || err)}</p>`;
+  }
+}
+function wformShowReadOnly(f) {
+  document.getElementById('wform-list').style.display = 'none';
+  document.getElementById('wform-editor').style.display = '';
+  document.getElementById('wform-head').style.display = 'none';
+  document.getElementById('wform-actions').style.display = 'none';
+  document.getElementById('wform-ro-actions').style.display = 'flex';
+  const el = document.getElementById('wform-body');
+  el.dataset.formType = '';
+  const m = ppmViewModel(f);
+  el.innerHTML = `<p class="ppm-title">${escWO(formLabel(f.formType))} · ${escWO(f.property)}</p><p class="text-muted" style="font-size:12px;margin:0 0 8px;">${escWO(fmtUKDate(f.date))} · submitted, so it can no longer be changed</p>` +
+    m.secs.map(sec => `<div class="ppm-sec"><p class="ppm-sec-title">${escWO(sec.title)}</p>${sec.items.map(i => `<div class="ppm-row"><span class="ppm-label">${escWO(i.label)}${i.note ? `<div class="pv-note">${escWO(i.note)}</div>` : ''}</span><span class="pv-val">${escWO(i.ans || '—')}</span></div>`).join('')}</div>`).join('') +
+    ['General notes:generalNotes', 'Unchecked areas:uncheckedAreas', 'Reason for unchecked areas:reasons'].map(p => { const [l, k] = p.split(':'); return `<p class="ppm-sec-title" style="margin-top:10px;">${l}</p><p class="ppm-view-text">${escWO(f[k] || 'None')}</p>`; }).join('');
+}
+function wformBack() {
+  if (document.getElementById('wform-body').dataset.formType) { if (!wformClose()) return; }
+  renderWFormsList();
 }
 
 // ── PPM forms: office review and sign-off ─────────────────────────
@@ -2925,21 +3255,25 @@ function setPPMFromData(list) {
   list.forEach(f => byId[f.id] = f);
   ppmForms = Object.values(byId);
 }
-function ppmFormFor(entryId, otId) {
-  return ppmForms.find(f => (entryId && f.entryId === entryId) || (otId && f.otRequestId === otId)) || null;
+// The form for a time entry or overtime request: linked to it, or filled in for the same job, place and day.
+function ppmFormFor(rec, isOT) {
+  if (!rec) return null;
+  const same = f => f.worker === rec.worker && f.jobId === rec.jobId && f.date === normaliseDate(rec.date) && (f.property || '') === (rec.property || '');
+  return ppmForms.find(f => isOT ? f.otRequestId === rec.id : f.entryId === rec.id)
+    || ppmForms.find(f => !f.entryId && !f.otRequestId && same(f)) || null;
 }
-function ppmChip(entryId, otId) {
-  const f = ppmFormFor(entryId, otId);
+function ppmChip(rec, isOT) {
+  const f = ppmFormFor(rec, isOT);
   if (!f) return '';
   const cls = f.signedOffAt ? 'ok' : !f.complete ? 'bad' : 'wait';
-  const txt = f.signedOffAt ? 'PPM signed off' : !f.complete ? 'PPM incomplete' : 'PPM to sign off';
+  const txt = f.signedOffAt ? 'Form signed off' : !f.complete ? 'Form incomplete' : 'Form to sign off';
   return `<button type="button" class="ppm-tag ${cls} ppm-chip" onclick="openPPMView('${escWO(f.id)}')">${txt}</button>`;
 }
 function renderPPMBadge() {
   const btn = document.getElementById('otab-ppm');
   if (!btn) return;
   const n = ppmForms.filter(f => !f.signedOffAt).length;
-  btn.innerHTML = 'PPM Forms' + (n ? '<span class="tab-badge" title="' + n + ' awaiting sign-off">' + n + '</span>' : '');
+  btn.innerHTML = 'Forms' + (n ? '<span class="tab-badge" title="' + n + ' awaiting sign-off">' + n + '</span>' : '');
 }
 function ppmJobText(f) {
   const j = recurringJobs.find(x => x.id === f.jobId) || jobs.find(x => x.id === f.jobId);
@@ -2957,11 +3291,17 @@ function renderPPMTab() {
   const names = Array.from(new Set(ppmForms.map(f => f.worker))).sort();
   wSel.innerHTML = '<option value="">All workers</option>' + names.map(n => `<option value="${escWO(n)}">${escWO(n)}</option>`).join('');
   wSel.value = names.indexOf(keep) > -1 ? keep : '';
+  const tSel = document.getElementById('ppm-f-type');
+  const tKeep = tSel.value;
+  const types = Array.from(new Set(formTypes().concat(ppmForms.map(f => f.formType).filter(Boolean))));
+  tSel.innerHTML = '<option value="">All forms</option>' + types.map(t => `<option value="${escWO(t)}">${escWO(t)}</option>`).join('');
+  tSel.value = types.indexOf(tKeep) > -1 ? tKeep : '';
   const status = document.getElementById('ppm-f-status').value;
   const q = document.getElementById('ppm-f-search').value.trim().toLowerCase();
   const list = ppmForms.filter(f =>
     (status === 'all' || (status === 'signed') === !!f.signedOffAt) &&
     (!wSel.value || f.worker === wSel.value) &&
+    (!tSel.value || f.formType === tSel.value) &&
     (!q || [f.property, f.jobId, ppmJobText(f)].join(' ').toLowerCase().indexOf(q) > -1)
   ).sort((a, b) => status === 'waiting' ? String(a.date).localeCompare(String(b.date)) : String(b.date).localeCompare(String(a.date)));
   document.getElementById('ppm-older-btn').style.display = ppmOlderLoaded ? 'none' : '';
@@ -2976,7 +3316,7 @@ function renderPPMTab() {
       <td>${escWO(f.worker)}</td>
       <td><b>${escWO(f.jobId)}</b><div class="text-muted" style="font-size:12px;">${escWO(ppmJobText(f).slice(0, 80))}</div></td>
       <td>${escWO(f.property)}</td>
-      <td>${f.complete ? '<span class="ppm-tag ok">Complete</span>' : '<span class="ppm-tag bad">Incomplete</span>'}</td>
+      <td><div style="margin-bottom:3px;">${escWO(f.formType || 'PPM')}</div>${f.complete ? '<span class="ppm-tag ok">Complete</span>' : '<span class="ppm-tag bad">Incomplete</span>'}</td>
       <td>${f.signedOffAt ? `<span class="ppm-tag ok">Signed off</span><div class="text-muted" style="font-size:12px;">${escWO(f.signedOffBy)} · ${escWO(ppmWhen(f.signedOffAt))}</div>` : '<span class="ppm-tag wait">Awaiting</span>'}</td>
     </tr>`).join('') + `</tbody></table>`;
 }
@@ -3031,7 +3371,7 @@ function ppmViewModel(f) {
   const ans = {};
   (f.answers || []).forEach(a => ans[a.label] = a.value);
   const used = {};
-  const secs = PPM_FORM.map(sec => ({ title: sec.title, items: sec.items.map(it => { used[it.label] = 1; return { label: it.label, type: it.type, ...ppmSplit(ans[it.label]) }; }) }));
+  const secs = formSections(f.formType).map(sec => ({ title: sec.title, items: sec.items.map(it => { used[it.label] = 1; return { label: it.label, type: it.type, ...ppmSplit(ans[it.label]) }; }) }));
   const extra = (f.answers || []).filter(a => !used[a.label] && a.value).map(a => ({ label: a.label, type: 'text', ...ppmSplit(a.value) }));
   if (extra.length) secs.push({ title: 'Other', items: extra });
   let raised = {};
@@ -3064,7 +3404,7 @@ function renderPPMView(f) {
   document.getElementById('ppm-view-body').innerHTML = `
     <div class="pv-head">
       <div>
-        <div class="pv-kicker">PPM inspection</div>
+        <div class="pv-kicker">${escWO(formLabel(f.formType))}</div>
         <div class="pv-prop">${escWO(f.property || 'No property')}</div>
         <div class="pv-sub">${escWO(f.jobId)}${m.jobText ? ' · ' + escWO(m.jobText) : ''}</div>
       </div>
@@ -3137,6 +3477,13 @@ async function ppmWOCreated(src, woId) {
   switchOfficeTab('ppm');
   openPPMView(src.formId);
 }
+// The form to send with a time entry: the whole form, or just the link to one already submitted.
+function ppmForEntry(p, link) {
+  if (p.link) return { id: p.id, formType: p.formType, worker: p.worker, jobId: p.jobId, date: p.date, property: p.property, status: 'submitted', linkOnly: true, ...link };
+  const f = { ...p, ...link };
+  putLocalForm({ ...f, submittedAt: new Date().toISOString() });
+  return f;
+}
 function ppmRefreshViews() {
   renderPPMBadge();
   if (document.getElementById('office-tab-ppm').style.display === 'block') renderPPMTab();
@@ -3189,7 +3536,7 @@ async function exportPPMPdf() {
 
     fill([30, 41, 59]); doc.rect(0, 0, W, 30, 'F');
     doc.setTextColor(255, 255, 255); doc.setFont('helvetica', 'bold'); doc.setFontSize(9);
-    doc.text('PPM INSPECTION REPORT', L, 11);
+    doc.text(formLabel(f.formType).toUpperCase(), L, 11);
     doc.setFontSize(17); doc.text(wrap(f.property || 'No property', CW - 40)[0], L, 20);
     doc.setFont('helvetica', 'normal'); doc.setFontSize(9.5);
     doc.text(wrap(f.jobId + (m.jobText ? '  ·  ' + m.jobText : ''), CW - 40)[0], L, 26);
@@ -3265,11 +3612,11 @@ async function exportPPMPdf() {
     const pages = doc.getNumberOfPages();
     for (let p = 1; p <= pages; p++) {
       doc.setPage(p); doc.setFont('helvetica', 'normal'); doc.setFontSize(8); setC(mute);
-      doc.text('PPM ' + (f.property || '') + ' · ' + ppmLongDate(f.date), L, 290);
+      doc.text(formLabel(f.formType) + ' · ' + (f.property || '') + ' · ' + ppmLongDate(f.date), L, 290);
       doc.text('Page ' + p + ' of ' + pages, R, 290, { align: 'right' });
     }
     const safe = s => String(s || '').replace(/[^A-Za-z0-9 _-]+/g, '').trim().replace(/\s+/g, ' ');
-    doc.save(('PPM ' + safe(f.property) + ' ' + (f.date || '')).trim() + '.pdf');
+    doc.save(('PPM ' + safe(f.formType) + ' ' + safe(f.property) + ' ' + (f.date || '')).trim() + '.pdf');
   } catch (err) {
     alert('Could not export the PDF: ' + (err.message || err));
   } finally {
@@ -3445,7 +3792,7 @@ async function confirmOvertime() {
 
     document.getElementById('overtime-modal').style.display = 'none';
     pendingOvertimeEntry = null;
-    const ppm = pendingPPM && pendingPPM.jobId === entry.jobId ? { ...pendingPPM, otRequestId: otRequest.id, entryId: normalPart ? normalPart.id : '' } : null;
+    const ppm = pendingPPM && pendingPPM.jobId === entry.jobId ? ppmForEntry(pendingPPM, { otRequestId: otRequest.id, entryId: normalPart ? normalPart.id : '' }) : null;
     pendingPPM = null;
     if (ppm) ppmShowFor('');
     document.getElementById('job-select').value = '';
@@ -3507,20 +3854,14 @@ async function submitEntry() {
   pendingPPM = null;
   if (ppmRequired(jobId)) {
     if (isRecurringJobId(jobId) && !rjPropGetValue('rj-prop-worker')) { alert('Please select a property for this recurring job.'); return; }
-    const form = ppmCollect();
-    if (form.noIssue.length) {
-      const el = document.getElementById('ppm-form');
-      el.querySelectorAll('.ppm-row').forEach(row => row.classList.toggle('ppm-missing', form.noIssue.indexOf(row.dataset.label) > -1));
-      const first = el.querySelector('.ppm-missing .ppm-issue'); if (first) first.focus();
-      alert('Please write what the issue is for each check marked No:\n\n' + form.noIssue.join('\n'));
-      return;
+    ppmSyncInline(false);
+    const el = document.getElementById('ppm-form');
+    if (el.dataset.done) pendingPPM = { link: true, id: el.dataset.formId, formType: el.dataset.formType, worker: currentWorker, jobId, date: el.dataset.date, property: el.dataset.property || '' };
+    else {
+      const form = ppmCollect(el);
+      if (!ppmValidate(el, form)) return;
+      pendingPPM = ppmPayload(el, form, 'submitted');
     }
-    if (!form.complete && (!form.uncheckedAreas || !form.reasons)) {
-      ppmShowIncomplete(form);
-      alert('The PPM form is not fully completed.\n\nFill in the missing checks, or fill in "Unchecked areas" and "Reason for unchecked areas" at the bottom of the form.');
-      return;
-    }
-    pendingPPM = { ...form, id: 'ppm' + uid(), worker: currentWorker, jobId, date, property: rjPropGetValue('rj-prop-worker') };
   }
 
   if (isOvertime) {
@@ -3549,7 +3890,7 @@ async function submitEntry() {
     document.getElementById('entry-hours').value = '';
     document.getElementById('entry-comments').value = '';
     rjPropHide('rj-prop-worker');
-    const ppm = pendingPPM ? { ...pendingPPM, entryId: entry.id } : null;
+    const ppm = pendingPPM ? ppmForEntry(pendingPPM, { entryId: entry.id }) : null;
     pendingPPM = null;
     ppmShowFor('');
 
@@ -5069,7 +5410,7 @@ function renderOfficeEntries_() {
           </td>`}
           <td style="padding:5px 10px;border-right:0.5px solid var(--color-border-tertiary);${isEmpty && otIdx > 0 ? 'border-left:0.5px solid var(--color-border-tertiary);' : ''}font-size:12px;vertical-align:middle;width:90px;overflow:hidden;">
             <div style="font-weight:600;">${o.jobId}</div>
-            ${ppmChip('', o.id)}
+            ${ppmChip(o, true)}
             <span class="badge-amended-sm" style="${statusStyle}">${statusLabel}</span>
           </td>
           <td style="padding:5px 10px;border-right:0.5px solid var(--color-border-tertiary);font-size:12px;color:var(--color-text-secondary);vertical-align:middle;width:180px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${otProp}</td>
@@ -5114,7 +5455,7 @@ function renderOfficeEntries_() {
           </td>` : ''}
           <td style="padding:5px 10px;border-right:0.5px solid var(--color-border-tertiary);${idx === 0 ? '' : 'border-left:0.5px solid var(--color-border-tertiary);'}font-size:12px;vertical-align:middle;width:90px;overflow:hidden;">
             <div style="font-weight:600;">${e.jobId}</div>
-            ${ppmChip(e.id, '')}
+            ${ppmChip(e, false)}
             ${amended && !e.isOvertime ? `<span class="badge-amended-sm">Amended</span>` : ''}
             ${isPending ? `<span class="badge-amended-sm" style="background:var(--color-background-info);color:var(--color-text-info);">Pending</span>` : ''}
             ${hasPendingOT ? `<span class="badge-amended-sm" style="background:#fff3cd;color:#856404;">⏱ OT Pending</span>` : ''}
@@ -5293,7 +5634,7 @@ function renderRecurringJobsList() {
     const codes = [];
     if (j.costCode) codes.push(`<span>Cost Code:</span> <strong>${escWO(j.costCode + (codeDesc(woCostCodes, j.costCode) ? ' – ' + codeDesc(woCostCodes, j.costCode) : ''))}</strong>`);
     if (j.defaultProperty) codes.push(`<span>Default location:</span> <strong>${escWO(propLabel(j.defaultProperty, 60))}</strong>`);
-    if (j.ppmForm) codes.push('<strong>PPM form required</strong>');
+    if (jobFormType(j.id)) codes.push(`<span>Form:</span> <strong>${escWO(jobFormType(j.id))}</strong>`);
     return `
     <div class="entry-row" id="rj-row-${escWO(j.id)}"${active ? '' : ' style="opacity:0.6;"'}>
       <div class="row-between">
@@ -5387,7 +5728,7 @@ function editRecurring(id) {
   document.getElementById('rj-costcode').value = j.costCode || '';
   ssRefresh('rj-costcode');
   rjPropSetValue('rj-default-prop', j.defaultProperty || '');
-  document.getElementById('rj-ppm').checked = !!j.ppmForm;
+  rjFormSelect(jobFormType(j.id));
   document.getElementById('rj-form-title').textContent = 'Edit recurring job';
   document.getElementById('rj-next-id').textContent = j.id;
   document.getElementById('rj-save-btn').textContent = 'Save changes';
@@ -5396,13 +5737,21 @@ function editRecurring(id) {
   document.getElementById('rj-description').scrollIntoView({ block: 'center', behavior: 'smooth' });
 }
 
+function rjFormSelect(v) {
+  const sel = document.getElementById('rj-ppm');
+  const types = formTypes();
+  if (v && types.indexOf(v) === -1) types.push(v);
+  sel.innerHTML = '<option value="">No form</option>' + types.map(t => `<option value="${escWO(t)}">${escWO(t)}</option>`).join('');
+  sel.value = v || '';
+}
+
 function cancelEditRecurring() {
   editingRecurringId = null;
   document.getElementById('rj-description').value = '';
   document.getElementById('rj-costcode').value = '';
   ssRefresh('rj-costcode');
   rjPropSetValue('rj-default-prop', '');
-  document.getElementById('rj-ppm').checked = false;
+  rjFormSelect('');
   document.getElementById('rj-form-title').textContent = 'New recurring job';
   document.getElementById('rj-save-btn').textContent = 'Add recurring job';
   document.getElementById('rj-cancel-btn').style.display = 'none';
@@ -5420,7 +5769,7 @@ async function addRecurringJob() {
   const description = document.getElementById('rj-description').value.trim().replace(/\s+/g, ' ');
   const costCode = document.getElementById('rj-costcode').value;
   const defaultProperty = rjPropGetValue('rj-default-prop');
-  const ppmForm = document.getElementById('rj-ppm').checked;
+  const ppmForm = document.getElementById('rj-ppm').value;
   if (!description) { alert('Please enter a description'); return; }
   if (!costCode) { alert('Please select a cost code'); return; }
   const dupe = recurringJobs.find(j => j.id !== editingRecurringId && String(j.description || '').trim().toLowerCase() === description.toLowerCase());
@@ -6224,6 +6573,7 @@ function switchOfficeTab(tab) {
   if (tab === 'workers') loadOfficeUsers();
   if (tab === 'viewas') renderViewAsList();
   if (tab === 'ppm') renderPPMTab();
+  if (tab === 'recurring' && !editingRecurringId) rjFormSelect(document.getElementById('rj-ppm').value);
 }
 
 // ── Admin: view a worker's screen (read-only) ────────────────────
@@ -8433,6 +8783,7 @@ function rjPropSetValue(cid, value) {
   if (hidden) hidden.value = value || '';
   if (inp) { inp.value = value ? propLabel(value, 60) : ''; inp.readOnly = true; }
   const wrap = document.getElementById(cid); if (wrap) wrap._rjAuto = false;
+  document.dispatchEvent(new CustomEvent('rjprop', { detail: cid }));
 }
 
 function renderSchedChips(elId, options, selected) {
@@ -9648,6 +9999,8 @@ function historyNote(from) {
 }
 
 function setCodeListsFromData(data) {
+  setFormTemplatesFromData(data);
+  if (currentWorker && data && Array.isArray(data.ppmForms)) { setPPMFromData(data.ppmForms); tidyLocalForms(); renderWFormsLink(); }
   serverJobHours = data && data.jobHours && typeof data.jobHours === 'object' ? data.jobHours : null;
   setPhotoCountsFromData(data);
   setNotificationsFromData(data);
@@ -10452,6 +10805,7 @@ function rjPropPick(cid, el) {
   if (inp)    { inp.value = propLabel(value, 60); inp.readOnly = true; inp.classList.remove('ss-open'); }
   if (dd)     dd.classList.remove('ss-open');
   var wrap = document.getElementById(cid); if (wrap) wrap._rjAuto = false;
+  document.dispatchEvent(new CustomEvent('rjprop', { detail: cid }));
 }
 
 // Fills in a recurring job's default location, unless someone has already picked one themselves.
@@ -10633,6 +10987,30 @@ async function reviewWeek(id, status, btn) {
 }
 
 </script>
+<div id="wforms-modal" class="sched-modal" style="display:none;">
+  <div class="card sched-modal-box wforms-box">
+    <div id="wform-list">
+      <div class="row-between" style="margin-bottom:10px;"><p class="section-heading" style="margin:0;">My forms</p>
+        <div style="display:flex;gap:8px;"><button class="btn btn-primary" onclick="wformStart()">Start a form</button><button class="btn" onclick="closeWForms()">Close</button></div></div>
+      <div id="wform-list-body"></div>
+    </div>
+    <div id="wform-editor" style="display:none;">
+      <div id="wform-head">
+        <div class="grid2">
+          <div><label style="margin-top:0;">Job</label><select id="wform-job" onchange="applyRjDefault('rj-prop-wform', this.value); wformRender(null); wformDirty = true;"></select></div>
+          <div><label style="margin-top:0;">Date</label><input type="date" id="wform-date" onchange="wformMeta(); wformDirty = true;"></div>
+        </div>
+        <div id="rj-prop-wform" class="rj-prop-wrap" style="margin:10px 0 0;"></div>
+      </div>
+      <div id="wform-body" class="ppm-form ppm-form-host" style="margin-top:12px;"></div>
+      <div id="wform-actions" style="display:flex;justify-content:space-between;gap:8px;margin-top:14px;flex-wrap:wrap;">
+        <button class="btn" id="wform-discard" onclick="wformDiscard()">Delete draft</button>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn" onclick="wformBack()">Back</button><button class="btn" onclick="wformSaveDraft(false)">Save draft</button><button class="btn btn-primary" onclick="wformSubmit()">Submit form</button></div>
+      </div>
+      <div id="wform-ro-actions" style="display:none;justify-content:flex-end;margin-top:14px;"><button class="btn" onclick="wformBack()">Back</button></div>
+    </div>
+  </div>
+</div>
 <div id="ppm-view-modal" class="sched-modal" style="display:none;" onmousedown="if(event.target===this)closePPMView()">
   <div class="card sched-modal-box ppm-view-box">
     <div id="ppm-view-body"></div>
