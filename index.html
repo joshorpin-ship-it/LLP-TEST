@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- BUILD MARKER: NB-170 (Tablets: search pickers scroll to the top when opened) -->
+<!-- BUILD MARKER: NB-171 (Tablets: hours, comments and form boxes also scroll up when typing) -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>TEST · Timesheet App</title>
@@ -722,6 +722,7 @@ label.ppm-label-missing { color: #b42318; }
 .ppm-row { flex-wrap: wrap; }
 .ppm-issue { flex-basis: 100%; margin: 4px 0 2px; }
 .ss-input { scroll-margin-top: 14px; }
+#worker-entries-section textarea, #worker-entries-section input { scroll-margin-top: 44px; }
 body.ss-lifting { padding-bottom: 75vh; }
 #wforms-modal { padding: 2vh 12px; padding: 2dvh 12px; overflow: hidden; }
 .wforms-box { max-width: 720px; width: 100%; max-height: 96vh; max-height: 96dvh; display: flex; flex-direction: column; overflow: hidden; }
@@ -7393,16 +7394,22 @@ function ssAttach(selId, placeholder) {
 }
 
 // On a tablet the keyboard covers the bottom half, so bring the picker to the top to leave room for the list.
-let ssLiftAt = 0;
+let ssLiftAt = 0, ssLiftEl = null;
 function ssLift(inp) {
   if (!window.matchMedia || !matchMedia('(pointer: coarse)').matches) return;
-  if (Date.now() - ssLiftAt < 600) return;
-  ssLiftAt = Date.now();
+  if (inp === ssLiftEl && Date.now() - ssLiftAt < 600) return;
+  if (!inp.classList.contains('ss-input') && inp.getBoundingClientRect().top < window.innerHeight * 0.35) return;
+  ssLiftAt = Date.now(); ssLiftEl = inp;
   document.body.classList.add('ss-lifting');
   const go = () => { if (document.activeElement === inp || inp.classList.contains('ss-open')) inp.scrollIntoView({ block: 'start', behavior: 'smooth' }); };
   go();
   setTimeout(go, 350);
 }
+document.addEventListener('focusin', e => {
+  const t = e.target;
+  if (!t.matches || !t.closest('#worker-entries-section')) return;
+  if (t.matches('textarea, input[type="text"]:not(.ss-input), input[type="number"], input:not([type])')) ssLift(t);
+});
 document.addEventListener('focusout', () => setTimeout(() => {
   if (document.body.classList.contains('ss-lifting') && !document.querySelector('.ss-drop.ss-open')) document.body.classList.remove('ss-lifting');
 }, 300));
