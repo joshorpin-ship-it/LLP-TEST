@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- BUILD MARKER: NB-183 (Forms: office Export Excel laid out like the paper check list) -->
+<!-- BUILD MARKER: NB-184 (Clean-up: removed code no longer used) -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>TEST · Timesheet App</title>
@@ -656,12 +656,9 @@ label.sched-with-check { display: inline-flex; align-items: center; gap: 8px; ma
 }
 
 /* ── Recurring Job Property Picker ──────────────────────────────── */
-.ppm-form { border: 0.5px solid var(--color-border-secondary); border-radius: var(--border-radius-md); padding: 12px 14px; margin: 4px 0 12px; background: var(--color-background-secondary); }
-.ppm-title { font-weight: 600; font-size: 14px; margin: 0 0 4px; }
 .ppm-sec { margin-top: 10px; }
 .ppm-sec-title { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--color-text-secondary); margin: 0 0 4px; }
-.ppm-sec-title span { text-transform: none; letter-spacing: 0; font-weight: 400; }
-.ppm-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 5px 0; border-top: 0.5px solid var(--color-border-tertiary); }
+.ppm-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 5px 0; border-top: 0.5px solid var(--color-border-tertiary); }
 .ppm-label { font-size: 13px; }
 .ppm-yn { display: inline-flex; border: 0.5px solid var(--color-border-secondary); border-radius: 8px; overflow: hidden; flex: none; background: var(--color-background-primary); }
 .ppm-yn button { border: none; background: none; padding: 7px 16px; font-size: 13px; font-family: inherit; cursor: pointer; color: var(--color-text-secondary); }
@@ -728,12 +725,11 @@ label.ppm-label-missing { color: #b42318; }
 .pv-texts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 14px; font-size: 13px; white-space: pre-wrap; }
 .pv-text { padding: 10px 12px; border: 0.5px solid var(--color-border-tertiary); border-radius: var(--border-radius-md); }
 @media (max-width: 700px) { .pv-grid, .pv-texts, .pv-meta { grid-template-columns: 1fr; } .pv-item:nth-child(odd) { border-right: none; } }
-.ppm-row { flex-wrap: wrap; }
 .ppm-issue { flex-basis: 100%; margin: 4px 0 2px; }
 .ss-input { scroll-margin-top: 14px; }
 #worker-entries-section textarea, #worker-entries-section input { scroll-margin-top: 44px; }
 body.ss-lifting { padding-bottom: 75vh; }
-#wform-body.ppm-form { border: none; background: none; padding: 0; margin: 14px 0 0; }
+#wform-body { margin: 14px 0 0; }
 .wf-head { padding-bottom: 14px; border-bottom: 0.5px solid var(--color-border-tertiary); }
 .wf-head-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; margin-bottom: 12px; }
 .wf-kicker { font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--color-text-secondary); }
@@ -748,8 +744,8 @@ body.ss-lifting { padding-bottom: 75vh; }
 .wf-sec-tools { display: flex; align-items: center; gap: 8px; flex: none; }
 .wf-count { font-size: 12px; font-weight: 600; color: var(--color-text-secondary); min-width: 34px; text-align: right; }
 .wf-count.full { color: #166534; }
-#wform-body .ppm-row, #ppm-form .ppm-row { padding: 10px 14px; border-top: 0.5px solid var(--color-border-tertiary); gap: 12px; }
-#wform-body .ppm-sec-head + .ppm-row, #wform-body .wf-sec-head + .ppm-row { border-top: none; }
+#wform-body .ppm-row { padding: 10px 14px; border-top: 0.5px solid var(--color-border-tertiary); gap: 12px; }
+#wform-body .wf-sec-head + .ppm-row { border-top: none; }
 #wform-body .ppm-label { font-size: 14px; }
 #wform-body .ppm-row.is-no { background: #fff8f7; }
 #wform-body .ppm-yn { border: none; gap: 6px; background: none; border-radius: 0; overflow: visible; }
@@ -780,10 +776,7 @@ body.ss-lifting { padding-bottom: 75vh; }
 .jobform-note a { text-decoration: underline; cursor: pointer; font-weight: 600; }
 .wform-item { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 12px; border: 0.5px solid var(--color-border-tertiary); border-radius: var(--border-radius-md); margin-bottom: 6px; cursor: pointer; font-size: 14px; }
 .wform-item:hover { background: var(--color-background-secondary); }
-.ppm-done { padding: 10px 12px; border-radius: var(--border-radius-md); background: var(--color-background-success); color: var(--color-text-success); font-size: 13px; }
-.ppm-draft-tag { font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 9px; background: #fff3cd; color: #856404; margin-left: 6px; }
 .ppm-missing .ppm-issue { border-color: #b42318; }
-.ppm-hint { font-size: 12px; color: var(--color-text-secondary); margin: 0 0 4px; }
 .rj-prop-wrap { display: none; margin-bottom: 0.75rem; overflow: visible; }
 .rj-prop-wrap.rj-visible { display: block; }
 .rj-prop-wrap > label { font-size: 13px; color: var(--color-text-secondary); display: block; margin-bottom: 6px; margin-top: 0; font-weight: normal; }
@@ -925,7 +918,7 @@ body.ss-lifting { padding-bottom: 75vh; }
                 <div id="rj-prop-wform" class="rj-prop-wrap" style="margin:0;"></div>
               </div>
             </div>
-            <div id="wform-body" class="ppm-form ppm-form-host"></div>
+            <div id="wform-body" class="ppm-form-host"></div>
             <div id="wform-actions" class="wform-bar">
               <div class="wf-progress"><span id="wform-progress-text"></span><div class="wf-progress-bar"><i id="wform-progress-fill"></i></div></div>
               <div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn" id="wform-discard" style="color:#b42318;" onclick="wformDiscard()">Delete draft</button><button class="btn" onclick="wformBack()">Back</button><button class="btn" onclick="wformSaveDraft(false)">Save draft</button><button class="btn btn-primary" onclick="wformSubmit()">Submit form</button></div>
@@ -1982,7 +1975,6 @@ const COMMS_TABS = ['wocreate', 'jobs', 'entries', 'recurring'];
 const COMMS_MANAGER_TABS = ['overtime', 'weekapprovals'];
 const COMMS_OFFICE_TABS = ['wocreate', 'jobs', 'entries', 'overtime', 'weekapprovals', 'recurring'];
 function isCommsWorker(w) { return !!w && /^comms/i.test(String(w.team || '')); }
-function isCommsJobId(id) { return /^CR?WO\d+$/i.test(String(id || '').trim()); }
 function commsTabAllowed(t) { return COMMS_TABS.includes(t) || (commsRole === 'Comms Manager' && COMMS_MANAGER_TABS.includes(t)); }
 
 function applyCommsMode(role) {
@@ -2927,19 +2919,7 @@ function populateJobDropdown() {
 
 // ── PPM form ──────────────────────────────────────────────────────
 // Shown under Log Time for recurring jobs marked "PPM form required". Each check's label is
-// also its column on the PPMForms sheet.
-const PPM_FORM = [
-  { title: 'Electrical', items: ['Lighting', 'Power', 'Air conditioning'] },
-  { title: 'Plumbing and mechanical', items: ['Hot/cold water supply at each outlet', 'Showers', 'W.C.s', 'Heating', 'Central plant room', 'Drainage'] },
-  { title: 'Carpentry', items: ['Windows', 'Doors', 'Wardrobes', 'Door threshold strips', 'Handrails', 'Blinds, Curtains, Nets'] },
-  { title: 'Comms', items: ['Phones', 'TV/Receivers', 'User guides'] },
-  { title: 'Readings', note: 'Type N/A if the property does not have it', items: [
-    { label: 'Douche Pump Pressure Reading', type: 'text' }, { label: 'Boiler Temperature Reading', type: 'text' },
-    { label: 'Hot Water Temperature Reading', type: 'text' }, { label: 'Pool Water Temperature Reading', type: 'text' },
-    { label: 'Pool Condition (clean or dirty)', type: 'text' }, { label: 'Pool Air Temperature Reading', type: 'text' },
-    { label: 'Water Softener Salt Level', type: 'text' }, { label: 'Check BMS Fault Lights', type: 'yn' }] }
-].map(sec => ({ ...sec, items: sec.items.map(it => typeof it === 'string' ? { label: it, type: 'yn' } : it) }));
-let pendingPPM = null;
+// also its column on the form's tab.
 let formTemplates = (() => { try { return JSON.parse(localStorage.getItem('formTemplates') || '[]'); } catch (e) { return []; } })();
 
 // ── Form templates (from the FormTemplates tab) ───────────────────
@@ -2948,17 +2928,16 @@ function setFormTemplatesFromData(data) {
   formTemplates = data.formTemplates;
   try { localStorage.setItem('formTemplates', JSON.stringify(formTemplates)); } catch (e) {}
 }
-function formTypes() { return formTemplates.length ? formTemplates.map(t => t.type) : ['Weekend Cover']; }
+function formTypes() { return formTemplates.map(t => t.type); }
 function formSections(type) {
   const t = formTemplates.find(x => x.type === type);
-  if (t) return t.sections;
-  return formTemplates.length ? (formTemplates[0].sections || []) : PPM_FORM;
+  return t ? t.sections : [];
 }
 function jobFormType(jobId) {
   const j = recurringJobs.find(x => x.id === jobId);
   if (!j || !j.ppmForm) return '';
   const v = String(j.ppmForm).trim();
-  return v.toUpperCase() === 'TRUE' ? formTypes()[0] : v;
+  return v.toUpperCase() === 'TRUE' ? (formTypes()[0] || '') : v;
 }
 function ppmRequired(jobId) { return !!jobFormType(jobId); }
 function formLabel(type) { return (type || 'PPM') + ' form'; }
@@ -3209,7 +3188,7 @@ function formTodo(from, to) {
 }
 
 // ── Log Time: just says which form the job needs ──────────────────
-function ppmShowFor(jobId) {
+function jobFormNote(jobId) {
   const el = document.getElementById('ppm-form');
   if (!el) return;
   const type = jobFormType(jobId);
@@ -3902,15 +3881,15 @@ async function exportPPMPdf() {
 function fillJobDetails() {
   const id = document.getElementById('job-select').value;
   const detail = document.getElementById('job-detail');
-  if (!id) { detail.style.display = 'none'; rjPropHide('rj-prop-worker'); ppmShowFor(''); return; }
+  if (!id) { detail.style.display = 'none'; rjPropHide('rj-prop-worker'); jobFormNote(''); return; }
   const job = jobs.find(j => j.id === id) || recurringJobs.find(j => j.id === id) || absenceTypes.find(a => a.id === id);
-  if (!job) { detail.style.display = 'none'; rjPropHide('rj-prop-worker'); ppmShowFor(''); return; }
+  if (!job) { detail.style.display = 'none'; rjPropHide('rj-prop-worker'); jobFormNote(''); return; }
   detail.style.display = 'block';
   document.getElementById('job-prop').textContent = job.property || '';
   document.getElementById('job-desc').textContent = job.description || job.name || '';
   document.getElementById('job-assigned').textContent = job.assignedTo ? 'Assigned to: ' + job.assignedTo : '';
   rjPropCheck('worker');
-  ppmShowFor(id);
+  jobFormNote(id);
   if (ppmRequired(id)) document.getElementById('entry-comments-label').textContent = 'Comments (optional)';
 }
 
@@ -4005,7 +3984,6 @@ function startOvertime(entry, isWeekend) {
 
 function cancelOvertime() {
   pendingOvertimeEntry = null;
-  pendingPPM = null;
   pendingOvertimeNormal = null;
   document.getElementById('overtime-modal').style.display = 'none';
 }
@@ -4068,9 +4046,6 @@ async function confirmOvertime() {
 
     document.getElementById('overtime-modal').style.display = 'none';
     pendingOvertimeEntry = null;
-    const ppm = null;
-    pendingPPM = null;
-    if (ppm) ppmShowFor('');
     document.getElementById('job-select').value = '';
     if (typeof ssSyncLabel === 'function') ssSyncLabel('job-select');
     document.getElementById('job-detail').style.display = 'none';
@@ -4087,7 +4062,6 @@ async function confirmOvertime() {
       await queueOrSend('addEntry', { entry: { ...normalPart, amendments: amendmentsToString(normalPart.amendments) } });
     }
     const { synced } = await queueOrSend('saveOvertimeRequest', { request: otRequest });
-    if (ppm) await queueOrSend('savePPMForm', { form: ppm });
     if (synced) {
       showToast('toast-worker');
       setSyncStatus('worker', 'synced', 'Overtime request submitted');
@@ -4127,8 +4101,6 @@ async function submitEntry() {
     .reduce((sum, e) => sum + parseFloat(e.hours || 0), 0);
   const isOvertime = isWeekend || (alreadyLogged + hours > workerDailyHours(currentWorker));
 
-  pendingPPM = null;
-
   if (isOvertime) {
     if (isRecurringJobId(jobId) && !rjPropGetValue('rj-prop-worker')) { alert('Please select a property for this recurring job.'); return; }
     if (isRecurringJobId(jobId) && !ppmRequired(jobId) && !comments.trim()) { alert('Please add a comment for this recurring job.'); return; }
@@ -4155,15 +4127,12 @@ async function submitEntry() {
     document.getElementById('entry-hours').value = '';
     document.getElementById('entry-comments').value = '';
     rjPropHide('rj-prop-worker');
-    const ppm = null;
-    pendingPPM = null;
-    ppmShowFor('');
+    jobFormNote('');
 
     updateHoursPlaceholder();
     renderEntriesByDate();
 
     const { synced } = await queueOrSend('addEntry', { entry: { ...entry, amendments: amendmentsToString(entry.amendments) } });
-    if (ppm) await queueOrSend('savePPMForm', { form: ppm });
     if (synced) {
       showToast('toast-worker');
       setSyncStatus('worker', 'synced', 'Synced');
@@ -4609,30 +4578,6 @@ function populateAbsenceEntryForm() {
   if (dateEl && !dateEl.value) dateEl.value = localDateStr(new Date());
 }
 
-async function submitAbsenceEntry() {
-  const worker  = document.getElementById('abs-entry-worker').value;
-  const jobId   = document.getElementById('abs-entry-job').value;
-  const date    = document.getElementById('abs-entry-date').value;
-  const hours   = parseFloat(document.getElementById('abs-entry-hours').value);
-  if (!worker || !jobId || !date || isNaN(hours)) { alert('Please fill in all required fields.'); return; }
-  const absType = absenceTypes.find(a => a.id === jobId);
-  const amendment = { by: 'Office', at: new Date().toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }), note: 'Created by Office' };
-  const entry = {
-    id: uid(), worker, jobId, date, hours, comments: '',
-    amendments: [amendment],
-    createdAt: new Date().toISOString(),
-    property: '',
-    description: absType ? absType.name : jobId
-  };
-  entries.push(entry); trackRecentEntry(entry);
-  localStorage.setItem('entries', JSON.stringify(entries));
-  document.getElementById('abs-entry-worker').value = '';
-  document.getElementById('abs-entry-job').value = '';
-  document.getElementById('abs-entry-hours').value = '';
-  const { synced } = await queueOrSend('addEntry', { entry: { ...entry, amendments: amendmentsToString(entry.amendments) } });
-  if (synced) setSyncStatus('office', 'synced', 'Absence entry saved');
-}
-
 
 
 
@@ -4645,72 +4590,6 @@ function renderEntriesByDate() {
   initInlineJobSelects();
   if (currentWorker) renderWFormsLink();
 }
-function groupByDate(arr) {
-  return arr.reduce((g, e) => {
-    const key = normaliseDate(e.date);
-    (g[key] = g[key] || []).push(e);
-    return g;
-  }, {});
-}
-
-function renderEntryRow(e, isOffice) {
-  const job = jobs.find(j => j.id === e.jobId) || recurringJobs.find(j => j.id === e.jobId); const isRJ = recurringJobs.some(j => j.id === e.jobId); const jobProperty = isRJ ? (e.property || (job ? job.property : '')) : (job ? job.property : (e.property || '')); const jobDescription = job ? (job.description || '') : (e.description || '');
-  const amended = e.amendments && e.amendments.length > 0;
-  const lastAmend = amended ? e.amendments[e.amendments.length - 1] : null;
-  const isPending = syncQueue.some(q => q.payload?.entry?.id === e.id);
-  const p = isOffice ? 'o' : 'w';
-  return `
-    <div class="entry-row" id="row-${p}-${e.id}">
-      <div class="entry-display">
-        <div class="entry-info">
-          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-            <span class="entry-job">${e.jobId} — ${propLabel((recurringJobs.some(j => j.id === e.jobId) ? (e.property || (job ? job.property : '')) : (job ? job.property : e.property)) || e.jobId, 35)}</span>
-            ${amended && !e.isOvertime ? `<span class="badge badge-amended">Amended</span>` : ''}
-            ${e.isOvertime ? `<span class="badge" style="background:var(--color-background-success);color:var(--color-text-success);">⏱ Overtime</span>` : ''}
-            ${isPending ? `<span class="badge badge-pending">Pending sync</span>` : ''}
-          </div>
-          <p class="entry-meta">${e.hours}hrs${e.comments ? ' · ' + e.comments : ''}${isOffice ? ' · <strong>' + e.worker + '</strong>' : ''}</p>
-          ${amended ? `<p class="audit-log">${lastAmend.note === 'Created by Office' ? 'Created by' : e.isOvertime ? 'Approved by' : 'Amended by'} ${lastAmend.by} · ${lastAmend.at}${lastAmend.note && lastAmend.note !== 'Created by Office' && !e.isOvertime ? ' — ' + lastAmend.note : ''}</p>` : ''}
-        </div>
-        <button class="btn btn-sm" onclick="toggleEdit('${e.id}', ${isOffice})">Edit</button>
-      </div>
-      <div class="entry-edit" id="edit-${p}-${e.id}">
-        <div class="edit-grid">
-          <div class="edit-field">
-            <label>Job</label>
-            <select id="ej-${p}-${e.id}">
-              ${withCurrentJobOption([...jobs.filter(j => j.open || j.id === e.jobId), ...recurringJobs.filter(j => j.active !== false && j.active !== 'FALSE' || j.id === e.jobId), ...absenceTypes.filter(a => a.id === e.jobId)].filter((j,i,a) => a.findIndex(x=>x.id===j.id)===i).map(j =>
-                `<option value="${j.id}" ${j.id === e.jobId ? 'selected' : ''}>${j.id} — ${propLabel(j.property || j.description || j.name || '')}</option>`
-              ).join(''), e)}
-            </select>
-          </div>
-          <div class="edit-field">
-            <label>Hours</label>
-            <input type="number" id="eh-${p}-${e.id}" value="${e.hours}" min="0.5" max="16" step="0.5">
-          </div>
-        </div>
-        <div class="edit-comments">
-          <label>Comments</label>
-          <textarea id="en-${p}-${e.id}">${e.comments || ''}</textarea>
-        </div>
-        <div class="edit-comments">
-          <label>Reason for amendment</label>
-          <input type="text" id="er-${p}-${e.id}" placeholder="e.g. Entered wrong hours">
-        </div>
-        <div class="edit-actions">
-          <button class="btn btn-primary btn-sm" onclick="saveEdit('${e.id}', ${isOffice})">Save changes</button>
-          <button class="btn btn-sm" onclick="toggleEdit('${e.id}', ${isOffice})">Cancel</button>
-        </div>
-      </div>
-    </div>`;
-}
-
-function toggleEdit(id, isOffice) {
-  const el = document.getElementById(`edit-${isOffice ? 'o' : 'w'}-${id}`);
-  if (el) el.style.display = el.style.display === 'block' ? 'none' : 'block';
-}
-
-
 async function saveEdit(id, isOffice) {
   const p = isOffice ? 'o' : 'w';
   const entry = entries.find(e => e.id === id);
@@ -6412,7 +6291,6 @@ function otSegIsStandby(o, seg) {
   return otIsStandby(o.worker, otDateShift(date, Math.floor(m / 1440)), m % 1440);
 }
 
-function otRateLabel(rate, standby) { return (rate ? rate + 'x' : '') + (standby ? ' UK Standby' : ''); }
 
 // ── OT rate segments — a single OT request can span multiple rate bands
 // (e.g. 06:00-08:00 crosses the weekday 2.0x/1.5x boundary at 07:00), so
@@ -8764,12 +8642,6 @@ function schedRaisedFor(date, worker) {
   });
 }
 
-function schedRaisedText(r) {
-  if (r.absence) return `<span class="sched-wo">${escWO(r.absence)}</span>`;
-  const sj = r.sj;
-  return `<span class="sched-wo">${escWO(r.jobId)}</span>${sj && sj.recurring ? ' <span class="rj-tag">Recurring</span>' : ''} · ${escWO(propLabel(r.property || '', 60))}${sj && sj.description ? ' – ' + escWO(sj.description) : ''}`;
-}
-
 function addRaisedToSchedule(date, worker, jobId, property) {
   if (!navigator.onLine || !SCRIPT_URL) { alert('You need to be online to change the schedule'); return; }
   if (!confirm('Add ' + jobId + ' to ' + worker + "'s schedule for " + fmtUKDate(date) + '?')) return;
@@ -8803,7 +8675,6 @@ function renderScheduleGrid() {
   renderScheduleInto({ start: schedWeekStart, gridId: 'sched-grid', titleId: 'sched-week-title', rangeId: 'sched-week-range', legendId: 'sched-legend', readOnly: false });
 }
 
-function renderScheduleView() { renderScheduleGrid(); }
 
 function renderScheduleInto(o) {
   const start = o.start;
