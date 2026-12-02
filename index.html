@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- BUILD MARKER: NB-175 (Photos: Take photo and Add photos buttons the same size) -->
+<!-- BUILD MARKER: NB-177 (Forms: fresher form layout, progress, All Yes and N/A buttons) -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>TEST · Timesheet App</title>
@@ -727,12 +727,52 @@ label.ppm-label-missing { color: #b42318; }
 .ss-input { scroll-margin-top: 14px; }
 #worker-entries-section textarea, #worker-entries-section input { scroll-margin-top: 44px; }
 body.ss-lifting { padding-bottom: 75vh; }
+#wform-body.ppm-form { border: none; background: none; padding: 0; margin: 14px 0 0; }
+.wf-head { padding-bottom: 14px; border-bottom: 0.5px solid var(--color-border-tertiary); }
+.wf-head-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; margin-bottom: 12px; }
+.wf-kicker { font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--color-text-secondary); }
+.wf-title { font-size: 20px; font-weight: 600; margin-top: 2px; }
+.wf-delete { border: none; background: none; color: #b42318; font-family: inherit; font-size: 13px; cursor: pointer; padding: 6px 0; }
+.wf-hint { font-size: 13px; color: var(--color-text-secondary); background: var(--color-background-secondary); border-radius: var(--border-radius-md); padding: 10px 12px; margin-bottom: 12px; line-height: 1.45; }
+.wf-card { background: var(--color-background-primary); border: 0.5px solid var(--color-border-secondary); border-radius: 12px; margin: 0 0 12px; overflow: hidden; }
+.wf-card.ppm-sec { margin-top: 0; }
+.wf-sec-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 14px; background: var(--color-background-secondary); border-bottom: 0.5px solid var(--color-border-tertiary); }
+.wf-sec-head .ppm-sec-title { margin: 0; font-size: 12px; color: var(--color-text-primary); }
+.wf-sec-note { font-size: 12px; color: var(--color-text-secondary); margin-top: 2px; }
+.wf-sec-tools { display: flex; align-items: center; gap: 8px; flex: none; }
+.wf-allyes { border: 0.5px solid var(--color-border-secondary); background: var(--color-background-primary); border-radius: 14px; padding: 5px 12px; font-family: inherit; font-size: 12px; font-weight: 500; cursor: pointer; color: var(--color-text-primary); }
+.wf-allyes:active { background: #e7f6ec; }
+.wf-count { font-size: 12px; font-weight: 600; color: var(--color-text-secondary); min-width: 34px; text-align: right; }
+.wf-count.full { color: #166534; }
+#wform-body .ppm-row, #ppm-form .ppm-row { padding: 10px 14px; border-top: 0.5px solid var(--color-border-tertiary); gap: 12px; }
+#wform-body .ppm-sec-head + .ppm-row, #wform-body .wf-sec-head + .ppm-row { border-top: none; }
+#wform-body .ppm-label { font-size: 14px; }
+#wform-body .ppm-row.is-no { background: #fff8f7; }
+#wform-body .ppm-yn { border: none; gap: 6px; background: none; border-radius: 0; overflow: visible; }
+#wform-body .ppm-yn button { min-width: 64px; height: 38px; padding: 0 14px; border-radius: 19px; border: 0.5px solid var(--color-border-secondary); background: var(--color-background-primary); color: var(--color-text-secondary); font-size: 14px; font-weight: 500; }
+#wform-body .ppm-yn button + button { border-left: 0.5px solid var(--color-border-secondary); }
+#wform-body .ppm-yn button.yn-yes.on { background: #e7f6ec; border-color: #86c79b; color: #166534; font-weight: 600; }
+#wform-body .ppm-yn button.yn-no.on { background: #fdecea; border-color: #f1a39a; color: #b42318; font-weight: 600; }
+#wform-body .ppm-issue { border-color: #f1a39a; background: #fff; margin: 8px 0 0; }
+#wform-body .ppm-missing .ppm-yn button { border-color: #b42318; }
+.wf-text { display: inline-flex; gap: 6px; align-items: center; flex: none; }
+#wform-body .ppm-text { width: 150px; max-width: 40vw; margin: 0; }
+.wf-na { height: 38px; padding: 0 12px; border-radius: 19px; border: 0.5px solid var(--color-border-secondary); background: var(--color-background-primary); font-family: inherit; font-size: 13px; color: var(--color-text-secondary); cursor: pointer; }
+.wf-notes { padding: 12px 14px; }
+.wf-notes .ppm-sec-title { margin: 0 0 4px; color: var(--color-text-primary); }
+.wf-notes label:first-of-type { margin-top: 4px; }
+.wform-bar .btn { height: 46px; min-height: 46px; padding: 0 18px; font-size: 15px; display: inline-flex; align-items: center; }
+.wf-progress { display: flex; flex-direction: column; gap: 5px; min-width: 150px; justify-content: center; }
+.wf-progress span { font-size: 12px; color: var(--color-text-secondary); }
+.wf-progress-bar { height: 6px; border-radius: 3px; background: var(--color-background-secondary); overflow: hidden; width: 160px; }
+.wf-progress-bar i { display: block; height: 100%; width: 0; background: var(--color-text-secondary); border-radius: 3px; transition: width .2s; }
+.wf-progress-bar i.full { background: #2e9e5b; }
 .wform-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin-bottom: 14px; }
 .wform-tile { padding: 16px 10px; border: 0.5px solid var(--color-border-secondary); border-radius: var(--border-radius-md); background: var(--color-background-secondary); font-family: inherit; font-size: 15px; font-weight: 600; cursor: pointer; color: var(--color-text-primary); }
 .wform-tile:active, .wform-tile:hover { background: var(--color-background-tertiary, #eee); }
 .wform-bar { position: sticky; bottom: 0; z-index: 2; display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 12px 0; margin-top: 12px; background: var(--color-background-primary); border-top: 0.5px solid var(--color-border-tertiary); }
-.form-note { margin-top: 10px; padding: 9px 12px; border-radius: var(--border-radius-md); background: var(--color-background-info, #eef4ff); color: var(--color-text-info, #1d4ed8); font-size: 13px; }
-.form-note a { text-decoration: underline; cursor: pointer; font-weight: 600; }
+.jobform-note { margin-top: 10px; padding: 9px 12px; border-radius: var(--border-radius-md); background: var(--color-background-info, #eef4ff); color: var(--color-text-info, #1d4ed8); font-size: 13px; }
+.jobform-note a { text-decoration: underline; cursor: pointer; font-weight: 600; }
 .wform-item { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 12px; border: 0.5px solid var(--color-border-tertiary); border-radius: var(--border-radius-md); margin-bottom: 6px; cursor: pointer; font-size: 14px; }
 .wform-item:hover { background: var(--color-background-secondary); }
 .ppm-done { padding: 10px 12px; border-radius: var(--border-radius-md); background: var(--color-background-success); color: var(--color-text-success); font-size: 13px; }
@@ -861,15 +901,19 @@ body.ss-lifting { padding-bottom: 75vh; }
             <div id="wform-list-body"></div>
           </div>
           <div id="wform-editor" style="display:none;">
-            <div id="wform-head">
+            <div id="wform-head" class="wf-head">
+              <div class="wf-head-top">
+                <div><div class="wf-kicker">Property form</div><div id="wform-title" class="wf-title"></div></div>
+                <button type="button" class="wf-delete" id="wform-discard" onclick="wformDiscard()">Delete draft</button>
+              </div>
               <div class="grid2">
                 <div><label style="margin-top:0;">Date</label><input type="date" id="wform-date" onchange="wformMeta(); wformDirty = true;"></div>
                 <div id="rj-prop-wform" class="rj-prop-wrap" style="margin:0;"></div>
               </div>
             </div>
-            <div id="wform-body" class="ppm-form ppm-form-host" style="margin:12px 0 0;"></div>
+            <div id="wform-body" class="ppm-form ppm-form-host"></div>
             <div id="wform-actions" class="wform-bar">
-              <button class="btn" id="wform-discard" onclick="wformDiscard()">Delete draft</button>
+              <div class="wf-progress"><span id="wform-progress-text"></span><div class="wf-progress-bar"><i id="wform-progress-fill"></i></div></div>
               <div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn" onclick="wformBack()">Back</button><button class="btn" onclick="wformSaveDraft(false)">Save draft</button><button class="btn btn-primary" onclick="wformSubmit()">Submit form</button></div>
             </div>
             <div id="wform-ro-actions" class="wform-bar" style="display:none;justify-content:flex-end;"><button class="btn" onclick="wformBack()">Back</button></div>
@@ -904,7 +948,7 @@ body.ss-lifting { padding-bottom: 75vh; }
             </div>
           </div>
           <div id="rj-prop-worker" class="rj-prop-wrap"></div>
-          <div id="ppm-form" class="ppm-form" style="display:none;"></div>
+          <div id="ppm-form" style="display:none;"></div>
           <label id="entry-comments-label">Comments (optional)</label>
           <textarea id="entry-comments" placeholder="What was done..."></textarea>
           <div class="form-footer">
@@ -2934,20 +2978,72 @@ function myForms() {
 }
 // ── Rendering and reading a form ──────────────────────────────────
 function ppmFormHTML(type) {
-  return `<p class="ppm-hint">Pressing No asks for the issue. Leave a check blank if you could not check it (e.g. room occupied).</p>` + formSections(type).map(sec => `
-    <div class="ppm-sec"><p class="ppm-sec-title">${escWO(sec.title)}${sec.note ? ` <span>${escWO(sec.note)}</span>` : ''}</p>
+  return `<div class="wf-hint">Tap <b>Yes</b> or <b>No</b> for each check — No asks what the issue is. Leave a check blank if you couldn't check it (e.g. room occupied).</div>` + formSections(type).map(sec => {
+    const hasYN = sec.items.some(it => it.type === 'yn');
+    return `<div class="ppm-sec wf-card">
+      <div class="wf-sec-head">
+        <div><p class="ppm-sec-title">${escWO(sec.title)}</p>${sec.note ? `<div class="wf-sec-note">${escWO(sec.note)}</div>` : ''}</div>
+        <div class="wf-sec-tools">${hasYN ? `<button type="button" class="wf-allyes" onclick="ppmAllYes(this)">All Yes</button>` : ''}<span class="wf-count">0/${sec.items.length}</span></div>
+      </div>
       ${sec.items.map(it => `<div class="ppm-row" data-label="${escWO(it.label)}" data-type="${it.type}">
         <span class="ppm-label">${escWO(it.label)}</span>
         ${it.type === 'yn'
-          ? `<span class="ppm-yn"><button type="button" onclick="ppmPick(this,'Yes')">Yes</button><button type="button" onclick="ppmPick(this,'No')">No</button></span>
+          ? `<span class="ppm-yn"><button type="button" class="yn-yes" onclick="ppmPick(this,'Yes')">Yes</button><button type="button" class="yn-no" onclick="ppmPick(this,'No')">No</button></span>
              <input type="text" class="ppm-issue" style="display:none;" placeholder="What is the issue?" oninput="ppmClearMissing(this)">`
-          : `<input type="text" class="ppm-text" oninput="ppmClearMissing(this)">`}
+          : `<span class="wf-text"><input type="text" class="ppm-text" placeholder="Reading" oninput="ppmClearMissing(this)"><button type="button" class="wf-na" onclick="ppmNA(this)">N/A</button></span>`}
       </div>`).join('')}
-    </div>`).join('') + `
-    <label>General notes</label><textarea class="ppm-f-notes" rows="2"></textarea>
-    <div class="ppm-incomplete-note ppm-f-incomplete" style="display:none;">This form isn't fully completed — fill in the unchecked areas and the reason for them below.</div>
-    <label>Unchecked areas</label><textarea class="ppm-f-unchecked" rows="2" placeholder="Type any rooms or areas not checked" oninput="ppmFieldOk(this)"></textarea>
-    <label>Reason for unchecked areas</label><textarea class="ppm-f-reasons" rows="2" placeholder="e.g. property occupied, no access" oninput="ppmFieldOk(this)"></textarea>`;
+    </div>`;
+  }).join('') + `
+    <div class="wf-card wf-notes">
+      <p class="ppm-sec-title">Notes</p>
+      <label>General notes</label><textarea class="ppm-f-notes" rows="2" placeholder="Anything the office should know"></textarea>
+      <div class="ppm-incomplete-note ppm-f-incomplete" style="display:none;">This form isn't fully completed — fill in the unchecked areas and the reason for them below.</div>
+      <label>Unchecked areas</label><textarea class="ppm-f-unchecked" rows="2" placeholder="Type any rooms or areas not checked" oninput="ppmFieldOk(this)"></textarea>
+      <label>Reason for unchecked areas</label><textarea class="ppm-f-reasons" rows="2" placeholder="e.g. property occupied, no access" oninput="ppmFieldOk(this)"></textarea>
+    </div>`;
+}
+// Ticks per section and overall, so they can see what is left.
+function ppmCounts(el) {
+  if (!el) return;
+  let done = 0, total = 0;
+  el.querySelectorAll('.wf-card.ppm-sec').forEach(sec => {
+    let d = 0, t = 0;
+    sec.querySelectorAll('.ppm-row').forEach(row => {
+      t++;
+      const v = row.dataset.type === 'yn' ? (row.querySelector('.ppm-yn').dataset.value || '') : row.querySelector('input').value.trim();
+      row.classList.toggle('is-no', v === 'No');
+      row.classList.toggle('is-done', !!v);
+      if (v) d++;
+    });
+    const c = sec.querySelector('.wf-count');
+    if (c) { c.textContent = d + '/' + t; c.classList.toggle('full', d === t); }
+    done += d; total += t;
+  });
+  const txt = document.getElementById('wform-progress-text'), fill = document.getElementById('wform-progress-fill');
+  if (el.id === 'wform-body' && txt) {
+    txt.textContent = done + ' of ' + total + ' checked';
+    fill.style.width = (total ? Math.round(done / total * 100) : 0) + '%';
+    fill.classList.toggle('full', total > 0 && done === total);
+  }
+}
+function ppmAllYes(btn) {
+  const sec = btn.closest('.ppm-sec');
+  sec.querySelectorAll('.ppm-row[data-type="yn"]').forEach(row => {
+    const wrap = row.querySelector('.ppm-yn');
+    if (wrap.dataset.value) return;
+    wrap.dataset.value = 'Yes';
+    wrap.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.textContent === 'Yes'));
+    row.classList.remove('ppm-missing');
+  });
+  ppmCounts(btn.closest('.ppm-form-host') || btn.closest('#ppm-form'));
+  ppmAutosave(btn);
+}
+function ppmNA(btn) {
+  const inp = btn.parentElement.querySelector('input');
+  inp.value = inp.value.trim().toUpperCase() === 'N/A' ? '' : 'N/A';
+  ppmClearMissing(inp);
+  ppmCounts(btn.closest('.ppm-form-host'));
+  ppmAutosave(inp);
 }
 function ppmFill(el, f) {
   if (!f) return;
@@ -2966,6 +3062,7 @@ function ppmFill(el, f) {
   el.querySelector('.ppm-f-notes').value = f.generalNotes || '';
   el.querySelector('.ppm-f-unchecked').value = f.uncheckedAreas || '';
   el.querySelector('.ppm-f-reasons').value = f.reasons || '';
+  ppmCounts(el);
 }
 function ppmPick(btn, v) {
   const wrap = btn.parentElement;
@@ -2979,6 +3076,7 @@ function ppmPick(btn, v) {
     if (on) issue.focus();
   }
   ppmClearMissing(btn);
+  ppmCounts(btn.closest('.ppm-form-host'));
   ppmAutosave(btn);
 }
 function ppmClearMissing(el) { const row = el.closest('.ppm-row'); if (row) row.classList.remove('ppm-missing'); }
@@ -3052,7 +3150,7 @@ function ppmAutosave(from) {
     if (el.id === 'wform-body') wformDirty = true;
   }, 500);
 }
-document.addEventListener('input', e => { if (e.target.closest && e.target.closest('.ppm-form-host')) ppmAutosave(e.target); });
+document.addEventListener('input', e => { const h = e.target.closest && e.target.closest('.ppm-form-host'); if (h) { ppmAutosave(e.target); if (e.target.classList.contains('ppm-text')) ppmCounts(h); } });
 
 // ── Forms and time: a form belongs to a worker, form type, property and day ──
 // Time against a job that needs a form is matched to the form by those four,
@@ -3109,7 +3207,7 @@ function ppmShowFor(jobId) {
   if (!el) return;
   const type = jobFormType(jobId);
   if (!type) { el.style.display = 'none'; el.innerHTML = ''; return; }
-  el.innerHTML = `<div class="form-note">This job needs a <b>${escWO(type)}</b> form for each property. Fill it in from the <a onclick="switchWorkerTab('forms')">Forms</a> tab, before or after saving your time.</div>`;
+  el.innerHTML = `<div class="jobform-note">This job needs a <b>${escWO(type)}</b> form for each property. Fill it in from the <a onclick="switchWorkerTab('forms')">Forms</a> tab, before or after saving your time.</div>`;
   el.style.display = '';
 }
 
@@ -3174,8 +3272,10 @@ function wformEdit(f, isNew) {
   document.getElementById('wform-discard').style.display = isNew ? 'none' : '';
   wformDirty = false;
   wformMeta();
-  el.innerHTML = `<p class="ppm-title">${escWO(formLabel(el.dataset.formType))}</p>` + ppmFormHTML(el.dataset.formType);
+  document.getElementById('wform-title').textContent = formLabel(el.dataset.formType);
+  el.innerHTML = ppmFormHTML(el.dataset.formType);
   ppmFill(el, f);
+  ppmCounts(el);
   window.scrollTo({ top: 0 });
 }
 function wformMeta() {
