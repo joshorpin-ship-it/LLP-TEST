@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- BUILD MARKER: NB-173 (Forms: smaller form tags fit the job column) -->
+<!-- BUILD MARKER: NB-174 (Photos: Take photo button opens the camera on tablets) -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>TEST · Timesheet App</title>
@@ -683,6 +683,7 @@ label.ppm-label-missing { color: #b42318; }
 .ppm-tag.bad { background: #fdecea; color: #b42318; }
 .ppm-tag.wait { background: #fff3cd; color: #856404; }
 .ppm-chip { border: none; cursor: pointer; font-family: inherit; margin: 2px 0; }
+@media (pointer: fine) { .photo-cam { display: none !important; } }
 .ppm-tag.ppm-mini { font-size: 9px; font-weight: 600; padding: 1px 5px; border-radius: 6px; white-space: normal; line-height: 1.25; max-width: 100%; text-align: left; box-sizing: border-box; display: inline-block; }
 .ppm-signed { margin-top: 14px; padding: 10px 12px; border-radius: var(--border-radius-md); background: var(--color-background-success); color: var(--color-text-success); font-size: 13px; }
 .ppm-view-box { max-width: 760px; }
@@ -9707,6 +9708,7 @@ function renderPhotosPanel(ctx, id) {
             ${photoUploading ? '' : `<button class="photo-pend-x" title="Remove" onclick="removePendingPhoto('${key}', '${pp.key}')">×</button>`}
           </div>`).join('') + '</div>' : ''}
         <div class="photo-add-actions">
+          <label class="btn btn-sm photo-pick photo-cam${photoUploading ? ' photo-pick-off' : ''}">Take photo<input type="file" accept="image/*" capture="environment" onchange="pickJobPhotos('${key}', this)"${photoUploading ? ' disabled' : ''}></label>
           <label class="btn btn-sm photo-pick${photoUploading ? ' photo-pick-off' : ''}">Add photos<input type="file" accept="image/*" multiple onchange="pickJobPhotos('${key}', this)"${photoUploading ? ' disabled' : ''}></label>
           ${pending.length ? `<button class="btn btn-sm btn-primary" id="${photoPanelId(ctx, k)}-up" onclick="uploadPendingPhotos('${key}')">Upload ${pending.length} photo${pending.length === 1 ? '' : 's'}</button>` : ''}
         </div>
