@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- BUILD MARKER: NB-182 (Forms: worker Forms tab split into weeks like My Week) -->
+<!-- BUILD MARKER: NB-183 (Forms: office Export Excel laid out like the paper check list) -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>TEST · Timesheet App</title>
@@ -3606,6 +3606,7 @@ function renderPPMView(f) {
   document.getElementById('ppm-view-actions').innerHTML = (open ? `<label style="margin-top:0;">Note <span class="text-muted" style="font-weight:400;">— needed to send it back, optional when signing off</span></label><textarea id="ppm-signoff-note" rows="2"></textarea>` : '') + `
     <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:10px;flex-wrap:wrap;">
       <button class="btn" id="ppm-export-btn" onclick="exportPPMPdf()">Export PDF</button>
+      <button class="btn" id="ppm-xlsx-btn" onclick="exportPPMXlsx()">Export Excel</button>
       ${f.signedOffAt && isAdminUser() ? `<button class="btn" id="ppm-undo-btn" onclick="signOffPPM('${escWO(f.id)}', true)">Undo sign-off</button>` : ''}
       ${open ? `<button class="btn" id="ppm-back-btn" style="color:#b42318;" onclick="sendBackPPM('${escWO(f.id)}')">Send back</button>` : ''}
       ${open ? `<button class="btn btn-primary" id="ppm-sign-btn" onclick="signOffPPM('${escWO(f.id)}', false)">Sign off</button>` : ''}
@@ -3706,6 +3707,91 @@ function loadJsPDF() {
     document.head.appendChild(sc);
   });
 }
+// The form as a spreadsheet laid out like the paper check list.
+async function exportPPMXlsx() {
+  const f = ppmViewForm;
+  if (!f) return;
+  const btn = document.getElementById('ppm-xlsx-btn');
+  if (btn) { btn.disabled = true; btn.textContent = 'Exporting…'; }
+  try {
+    const ExcelJS = await loadExcelJS();
+    const m = ppmViewModel(f);
+    const wb = new ExcelJS.Workbook();
+    const name = String(f.property || 'Form').replace(/[\\\/\?\*\[\]:]/g, ' ').slice(0, 31) || 'Form';
+    const ws = wb.addWorksheet(name, { pageSetup: { paperSize: 9, orientation: 'portrait', fitToPage: true, fitToWidth: 1, fitToHeight: 1, margins: { left: 0.5, right: 0.5, top: 0.6, bottom: 0.6, header: 0.3, footer: 0.3 } } });
+    ws.columns = [{ width: 42 }, { width: 16 }, { width: 58 }];
+    const thin = { style: 'thin', color: { argb: 'FFBFBFBF' } };
+    const box = { top: thin, left: thin, bottom: thin, right: thin };
+    const red = 'FFB42318', green = 'FF166534', amber = 'FF856404', grey = 'FF6C757D';
+    let r = 1;
+    const put = (row, col, v, st) => { const c = ws.getCell(row, col); c.value = v; if (st) Object.assign(c, st); return c; };
+    const bold = (sz) => ({ font: { bold: true, size: sz || 11 } });
+    put(r, 1, formLabel(f.formType).replace(/ form$/i, '').toUpperCase() + ' CHECK LIST', bold(13));
+    put(r, 3, 'Carried out by: ' + (f.worker || ''), bold());
+    r += 1;
+    put(r, 3, 'Date: ' + ppmLongDate(f.date) + (m.hours ? '  ·  ' + m.hours : ''), bold());
+    r += 1;
+    put(r, 1, 'PROPERTY: ' + (f.property || ''), bold(12));
+    put(r, 3, 'Submitted: ' + ppmLongWhen(f.submittedAt), { font: { size: 10, color: { argb: grey } } });
+    r += 1;
+    const job = ppmJobFor(f);
+    if (job) { put(r, 1, 'Job: ' + job + (m.jobText ? ' · ' + m.jobText : ''), { font: { size: 10, color: { argb: grey } } }); }
+    put(r, 3, (f.complete ? 'Complete' : 'Not fully completed') + '  ·  ' + (f.signedOffAt ? 'Signed off' : f.status === 'returned' ? 'Sent back' : 'Awaiting sign-off'), { font: { size: 10, bold: true, color: { argb: f.complete ? green : red } } });
+    r += 2;
+    put(r, 1, m.counts.ok + ' OK  ·  ' + m.counts.no + (m.counts.no === 1 ? ' issue' : ' issues') + '  ·  ' + m.counts.blank + ' not checked', { font: { size: 10, bold: true, color: { argb: m.counts.no ? red : grey } } });
+    r += 2;
+    m.secs.forEach(sec => {
+      const hasYN = sec.items.some(i => i.type === 'yn');
+      put(r, 1, sec.title.toUpperCase(), bold());
+      if (sec.note) put(r, 3, sec.note, { font: { italic: true, size: 9, color: { argb: grey } } });
+      r += 1;
+      ['', hasYN ? 'Tasks Completed' : 'Reading', hasYN ? 'Issue / reason for No' : ''].forEach((h, i) => put(r, i + 1, h, { font: { size: 9, color: { argb: grey } }, alignment: { horizontal: i === 1 ? 'center' : 'left' } }));
+      r += 1;
+      sec.items.forEach(i => {
+        const yn = i.type === 'yn' || i.ans === 'Yes' || i.ans === 'No';
+        const a = !i.ans ? 'Not checked' : yn ? (i.ans === 'Yes' ? 'Y' : i.ans === 'No' ? 'N' : i.ans) : i.ans;
+        const note = i.ans === 'No' ? (i.note || '(no detail given)') + (i.wos.length ? '  —  ' + i.wos.join(', ') + ' raised' : '') : '';
+        put(r, 1, i.label, { border: box, alignment: { vertical: 'middle', wrapText: true } });
+        put(r, 2, a, { border: box, alignment: { horizontal: 'center', vertical: 'middle' },
+          font: { bold: !!i.ans, italic: !i.ans, color: { argb: i.ans === 'No' ? red : i.ans === 'Yes' ? green : !i.ans ? amber : 'FF000000' } } });
+        put(r, 3, note, { border: box, alignment: { vertical: 'middle', wrapText: true }, font: { color: { argb: red } } });
+        if (i.ans === 'No') [1, 2, 3].forEach(c => ws.getCell(r, c).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFF5F4' } });
+        ws.getRow(r).height = note.length > 70 ? 30 : 18;
+        r += 1;
+      });
+      r += 1;
+    });
+    const textBlock = (title, v) => {
+      put(r, 1, title, bold());
+      r += 1;
+      ws.mergeCells(r, 1, r, 3);
+      put(r, 1, v || 'None', { border: box, alignment: { vertical: 'top', wrapText: true }, font: { color: { argb: v ? 'FF000000' : grey } } });
+      ws.getRow(r).height = Math.max(30, Math.ceil(String(v || '').length / 110) * 15 + 15);
+      r += 2;
+    };
+    textBlock('ADDITIONAL COMMENTS:', f.generalNotes);
+    textBlock('UNCHECKED AREAS:', f.uncheckedAreas);
+    textBlock('REASONS (i.e. Access):', f.reasons || (f.complete ? '' : f.incompleteReason));
+    if (f.returnedAt) textBlock(f.status === 'returned' ? 'SENT BACK TO THE WORKER:' : 'SENT BACK EARLIER:', (f.returnNote || '') + '  —  ' + (f.returnedBy || '') + ', ' + ppmLongWhen(f.returnedAt));
+    put(r, 1, 'SIGN-OFF:', bold());
+    put(r, 2, f.signedOffAt ? 'Signed off by ' + f.signedOffBy + ' on ' + ppmLongWhen(f.signedOffAt) + (f.signOffNote ? '  —  ' + f.signOffNote : '') : 'Not yet signed off', { font: { color: { argb: f.signedOffAt ? green : amber } } });
+    ws.eachRow(row => row.eachCell(c => { c.font = Object.assign({ name: 'Calibri', size: 11 }, c.font || {}); }));
+    ws.headerFooter.oddFooter = '&L' + formLabel(f.formType) + ' · ' + (f.property || '') + '&RPage &P of &N';
+    const buffer = await wb.xlsx.writeBuffer();
+    const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    const a = document.createElement('a');
+    const safe = s => String(s || '').replace(/[^A-Za-z0-9 _-]+/g, '').trim().replace(/\s+/g, ' ');
+    a.href = URL.createObjectURL(blob);
+    a.download = ('PPM ' + safe(f.formType) + ' ' + safe(f.property) + ' ' + (f.date || '')).trim() + '.xlsx';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  } catch (err) {
+    alert('Could not export the spreadsheet: ' + (err.message || err));
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = 'Export Excel'; }
+  }
+}
+
 async function exportPPMPdf() {
   const f = ppmViewForm;
   if (!f) return;
