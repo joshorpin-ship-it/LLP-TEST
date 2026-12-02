@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- BUILD MARKER: NB-184 (Clean-up: removed code no longer used) -->
+<!-- BUILD MARKER: NB-185 (Forms: creating a WO from a form goes straight back to the form) -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>TEST · Timesheet App</title>
@@ -3624,15 +3624,24 @@ function ppmWOBack() {
   resetWOForm();
   if (src) { switchOfficeTab('ppm'); openPPMView(src.formId); }
 }
+// Back to the form straight away showing the new WO; noting it on the sheet carries on behind.
 async function ppmWOCreated(src, woId) {
+  switchOfficeTab('ppm');
+  const f = ppmViewForm && ppmViewForm.id === src.formId ? ppmViewForm : null;
+  if (f) {
+    let map = {};
+    try { map = JSON.parse(f.raisedWOs || '{}') || {}; } catch (e) { map = {}; }
+    map[src.label] = (map[src.label] || []).filter(w => w !== woId).concat([woId]);
+    f.raisedWOs = JSON.stringify(map);
+    document.getElementById('ppm-view-modal').style.display = 'flex';
+    renderPPMView(f);
+  } else openPPMView(src.formId);
   try {
     const res = await api('linkPPMIssueWO', { id: src.formId, label: src.label, woId, performedBy: officeUser ? officeUser.name : '' });
     if (res && res.error) throw new Error(res.error);
   } catch (err) {
-    alert(woId + ' was created, but it could not be noted on the PPM form: ' + (err.message || err));
+    alert(woId + ' was created, but it could not be noted on the form: ' + (err.message || err));
   }
-  switchOfficeTab('ppm');
-  openPPMView(src.formId);
 }
 function ppmRefreshViews() {
   renderPPMBadge();
