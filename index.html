@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- BUILD MARKER: NB-180 (Forms: job comes from the matching time or overtime; tags on the Overtime tab) -->
+<!-- BUILD MARKER: NB-181 (Forms: Delete draft back in the bottom bar) -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>TEST · Timesheet App</title>
@@ -908,7 +908,6 @@ body.ss-lifting { padding-bottom: 75vh; }
             <div id="wform-head" class="wf-head">
               <div class="wf-head-top">
                 <div><div class="wf-kicker">Property form</div><div id="wform-title" class="wf-title"></div></div>
-                <button type="button" class="wf-delete" id="wform-discard" onclick="wformDiscard()">Delete draft</button>
               </div>
               <div id="wform-returned" class="wf-returned" style="display:none;"></div>
               <div class="grid2">
@@ -919,7 +918,7 @@ body.ss-lifting { padding-bottom: 75vh; }
             <div id="wform-body" class="ppm-form ppm-form-host"></div>
             <div id="wform-actions" class="wform-bar">
               <div class="wf-progress"><span id="wform-progress-text"></span><div class="wf-progress-bar"><i id="wform-progress-fill"></i></div></div>
-              <div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn" onclick="wformBack()">Back</button><button class="btn" onclick="wformSaveDraft(false)">Save draft</button><button class="btn btn-primary" onclick="wformSubmit()">Submit form</button></div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn" id="wform-discard" style="color:#b42318;" onclick="wformDiscard()">Delete draft</button><button class="btn" onclick="wformBack()">Back</button><button class="btn" onclick="wformSaveDraft(false)">Save draft</button><button class="btn btn-primary" onclick="wformSubmit()">Submit form</button></div>
             </div>
             <div id="wform-ro-actions" class="wform-bar" style="display:none;justify-content:flex-end;"><button class="btn" onclick="wformBack()">Back</button></div>
           </div>
