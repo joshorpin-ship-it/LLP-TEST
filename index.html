@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- BUILD MARKER: NB-177 (Forms: fresher form layout, progress, All Yes and N/A buttons) -->
+<!-- BUILD MARKER: NB-178 (Forms: worker view of a submitted form uses the clearer office layout) -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>TEST · Timesheet App</title>
@@ -719,6 +719,7 @@ label.ppm-label-missing { color: #b42318; }
 .pv-pill.no { background: #fdecea; color: #b42318; }
 .pv-pill.blank { background: #fff3cd; color: #856404; }
 .pv-val { font-weight: 600; text-align: right; }
+#wform-body .wf-readonly { padding-top: 4px; }
 .pv-texts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 14px; font-size: 13px; white-space: pre-wrap; }
 .pv-text { padding: 10px 12px; border: 0.5px solid var(--color-border-tertiary); border-radius: var(--border-radius-md); }
 @media (max-width: 700px) { .pv-grid, .pv-texts, .pv-meta { grid-template-columns: 1fr; } .pv-item:nth-child(odd) { border-right: none; } }
@@ -3368,10 +3369,7 @@ function wformShowReadOnly(f) {
   const el = document.getElementById('wform-body');
   el.dataset.formType = '';
   el.dataset.formId = '';
-  const m = ppmViewModel(f);
-  el.innerHTML = `<p class="ppm-title">${escWO(formLabel(f.formType))} · ${escWO(f.property)}</p><p class="text-muted" style="font-size:12px;margin:0 0 8px;">${escWO(fmtUKDate(f.date))} · ${f.signedOffAt ? 'signed off by the office' : 'submitted, so it can no longer be changed'}</p>` +
-    m.secs.map(sec => `<div class="ppm-sec"><p class="ppm-sec-title">${escWO(sec.title)}</p>${sec.items.map(i => `<div class="ppm-row"><span class="ppm-label">${escWO(i.label)}${i.note ? `<div class="pv-note">${escWO(i.note)}</div>` : ''}</span><span class="pv-val">${escWO(i.ans || '—')}</span></div>`).join('')}</div>`).join('') +
-    ['General notes:generalNotes', 'Unchecked areas:uncheckedAreas', 'Reason for unchecked areas:reasons'].map(p => { const [l, k] = p.split(':'); return `<p class="ppm-sec-title" style="margin-top:10px;">${l}</p><p class="ppm-view-text">${escWO(f[k] || 'None')}</p>`; }).join('');
+  el.innerHTML = `<div class="wf-readonly">${ppmViewHTML(f, false)}</div>`;
   window.scrollTo({ top: 0 });
 }
 function wformBack() {
@@ -3524,11 +3522,10 @@ function ppmViewModel(f) {
     jobText: ppmJobText(f)
   };
 }
-function renderPPMView(f) {
-  ppmViewing = f.id;
-  ppmViewForm = f;
+// The form laid out for reading: the office gets Raise WO on each No, the worker just sees it.
+function ppmViewHTML(f, office) {
   const m = ppmViewModel(f);
-  const raiseBtn = i => `<button type="button" class="pv-raise" onclick="raisePPMIssueWO(${escWO(JSON.stringify(i.label))})" title="Raise a work order for this">${i.wos.length ? 'Raised ' + escWO(i.wos.join(', ')) : 'No · Raise WO'}</button>`;
+  const raiseBtn = i => !office ? (i.wos.length ? `<span class="pv-pill no">No · ${escWO(i.wos.join(', '))} raised</span>` : '<span class="pv-pill no">No</span>') : `<button type="button" class="pv-raise" onclick="raisePPMIssueWO(${escWO(JSON.stringify(i.label))})" title="Raise a work order for this">${i.wos.length ? 'Raised ' + escWO(i.wos.join(', ')) : 'No · Raise WO'}</button>`;
   const pill = i => i.ans === 'No' ? raiseBtn(i)
     : !i.ans ? '<span class="pv-pill blank">Not checked</span>'
     : i.ans === 'Yes' ? '<span class="pv-pill yes">Yes</span>'
@@ -3537,14 +3534,14 @@ function renderPPMView(f) {
     sec.items.map(i => `<div class="pv-item${i.ans === 'No' ? ' is-no' : ''}"><div class="pv-line"><span>${escWO(i.label)}</span>${pill(i)}</div>${i.note ? `<div class="pv-note">${escWO(i.note)}</div>` : ''}</div>`).join('') +
     `</div></div>`).join('');
   const block = (label, v) => `<div class="pv-text"><div class="pv-k">${label}</div><div>${v ? escWO(v) : '<span class="text-muted">None</span>'}</div></div>`;
-  document.getElementById('ppm-view-body').innerHTML = `
+  return `
     <div class="pv-head">
       <div>
         <div class="pv-kicker">${escWO(formLabel(f.formType))}</div>
         <div class="pv-prop">${escWO(f.property || 'No property')}</div>
         ${f.jobId ? `<div class="pv-sub">${escWO(f.jobId)}${m.jobText ? ' · ' + escWO(m.jobText) : ''}</div>` : ''}
       </div>
-      <div class="pv-badges">${f.complete ? '<span class="ppm-tag ok">Complete</span>' : '<span class="ppm-tag bad">Incomplete</span>'}${f.signedOffAt ? '<span class="ppm-tag ok">Signed off</span>' : '<span class="ppm-tag wait">Awaiting sign-off</span>'}</div>
+      <div class="pv-badges">${f.complete ? '<span class="ppm-tag ok">Complete</span>' : '<span class="ppm-tag bad">Incomplete</span>'}${f.signedOffAt ? '<span class="ppm-tag ok">Signed off</span>' : office ? '<span class="ppm-tag wait">Awaiting sign-off</span>' : '<span class="ppm-tag wait">With the office</span>'}</div>
     </div>
     <div class="pv-meta">
       <div><div class="pv-k">Worker</div>${escWO(f.worker)}</div>
@@ -3561,6 +3558,11 @@ function renderPPMView(f) {
       ${block('Reason for unchecked areas', f.reasons || (f.complete ? '' : f.incompleteReason))}
     </div>
     ${f.signedOffAt ? `<div class="ppm-signed">Signed off by <b>${escWO(f.signedOffBy)}</b> · ${escWO(ppmWhen(f.signedOffAt))}${f.signOffNote ? `<div style="margin-top:4px;color:var(--color-text-primary);">${escWO(f.signOffNote)}</div>` : ''}</div>` : ''}`;
+}
+function renderPPMView(f) {
+  ppmViewing = f.id;
+  ppmViewForm = f;
+  document.getElementById('ppm-view-body').innerHTML = ppmViewHTML(f, true);
   const sumF = ppmForms.find(x => x.id === f.id);
   if (sumF) Object.assign(sumF, { signedOffBy: f.signedOffBy, signedOffAt: f.signedOffAt, signOffNote: f.signOffNote, complete: f.complete });
   document.getElementById('ppm-view-actions').innerHTML = (f.signedOffAt ? '' : `<label style="margin-top:0;">Sign-off note (optional)</label><textarea id="ppm-signoff-note" rows="2"></textarea>`) + `
