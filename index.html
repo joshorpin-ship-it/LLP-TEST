@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- BUILD MARKER: NB-181 (Forms: Delete draft back in the bottom bar) -->
+<!-- BUILD MARKER: NB-182 (Forms: worker Forms tab split into weeks like My Week) -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>TEST · Timesheet App</title>
@@ -771,6 +771,7 @@ body.ss-lifting { padding-bottom: 75vh; }
 .wf-progress-bar { height: 6px; border-radius: 3px; background: var(--color-background-secondary); overflow: hidden; width: 160px; }
 .wf-progress-bar i { display: block; height: 100%; width: 0; background: var(--color-text-secondary); border-radius: 3px; transition: width .2s; }
 .wf-progress-bar i.full { background: #2e9e5b; }
+.wf-week { margin: 4px 0 14px; padding-top: 12px; border-top: 0.5px solid var(--color-border-tertiary); }
 .wform-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin-bottom: 14px; }
 .wform-tile { padding: 16px 10px; border: 0.5px solid var(--color-border-secondary); border-radius: var(--border-radius-md); background: var(--color-background-secondary); font-family: inherit; font-size: 15px; font-weight: 600; cursor: pointer; color: var(--color-text-primary); }
 .wform-tile:active, .wform-tile:hover { background: var(--color-background-tertiary, #eee); }
@@ -902,6 +903,15 @@ body.ss-lifting { padding-bottom: 75vh; }
           <div id="wform-list">
             <p class="section-heading" style="margin:0 0 8px;">Start a form</p>
             <div id="wform-tiles" class="wform-tiles"></div>
+            <div class="sched-head wf-week">
+              <button class="btn btn-sm" onclick="wfShiftWeek(-1)">◀</button>
+              <div>
+                <div class="sched-week-title" id="wf-week-title">—</div>
+                <div class="sched-week-range" id="wf-week-range"></div>
+              </div>
+              <button class="btn btn-sm" onclick="wfShiftWeek(1)">▶</button>
+              <button class="btn btn-sm" onclick="wfGoToday()">This week</button>
+            </div>
             <div id="wform-list-body"></div>
           </div>
           <div id="wform-editor" style="display:none;">
@@ -3177,15 +3187,16 @@ function formTagWorker(rec) {
   return `<button type="button" class="ppm-tag bad ppm-chip ppm-mini" onclick="wformFromRec(${arg})">Form not completed</button>`;
 }
 // Time this worker logged in the last few weeks that still needs its form.
-function formTodo() {
+function formTodo(from, to) {
   if (!currentWorker) return [];
-  const from = formTodoFrom(), seen = {}, out = [];
+  from = from || formTodoFrom();
+  const seen = {}, out = [];
   const mine = myForms();
   const recs = entries.filter(e => e.worker === currentWorker)
     .concat(overtimeRequests.filter(o => o.worker === currentWorker && o.status !== 'declined'));
   recs.forEach(rec => {
     const ds = normaliseDate(rec.date);
-    if (ds < from) return;
+    if (ds < from || (to && ds > to)) return;
     const f = formForRec(rec, mine);
     if (f !== null) return;
     const type = jobFormType(rec.jobId), property = recProperty(rec);
@@ -3220,15 +3231,24 @@ function wformShowEditorChrome() {
   document.getElementById('wform-actions').style.display = 'flex';
   document.getElementById('wform-ro-actions').style.display = 'none';
 }
+let wfWeekStart = null;
+function wfShiftWeek(n) { wfWeekStart = addDaysLocal(wfWeekStart || mondayOf(new Date()), 7 * n); renderWFormsList(); }
+function wfGoToday() { wfWeekStart = mondayOf(new Date()); renderWFormsList(); }
+function wfShowWeekOf(ds) { if (ds) wfWeekStart = mondayOf(new Date(ds + 'T12:00:00')); }
 function renderWFormsList() {
   wformShowEditorChrome();
+  if (!wfWeekStart) wfWeekStart = mondayOf(new Date());
+  const wFrom = localDateStr(wfWeekStart), wTo = localDateStr(addDaysLocal(wfWeekStart, 6));
+  const inWeek = f => f.date >= wFrom && f.date <= wTo;
+  document.getElementById('wf-week-title').textContent = 'Week ' + isoWeekNumber(wfWeekStart);
+  document.getElementById('wf-week-range').textContent = shortDot(wfWeekStart) + ' to ' + shortDot(addDaysLocal(wfWeekStart, 6));
   document.getElementById('wform-editor').style.display = 'none';
   document.getElementById('wform-list').style.display = '';
   const all = myForms();
-  const todo = formTodo();
+  const todo = formTodo(wFrom, wTo);
   const returned = all.filter(f => f.status === 'returned').sort((a, b) => String(b.returnedAt).localeCompare(String(a.returnedAt)));
-  const drafts = all.filter(f => f.status === 'draft').sort((a, b) => String(b.date).localeCompare(String(a.date)));
-  const done = all.filter(f => !isOpenForm(f)).sort((a, b) => String(b.date).localeCompare(String(a.date)) || String(b.submittedAt || '').localeCompare(String(a.submittedAt || ''))).slice(0, 30);
+  const drafts = all.filter(f => f.status === 'draft' && inWeek(f)).sort((a, b) => String(b.date).localeCompare(String(a.date)));
+  const done = all.filter(f => !isOpenForm(f) && inWeek(f)).sort((a, b) => String(b.date).localeCompare(String(a.date)) || String(b.submittedAt || '').localeCompare(String(a.submittedAt || '')));
   const row = (click, title, sub, right) => `<div class="wform-item" onclick="${click}"><div><b>${title}</b><div class="text-muted" style="font-size:12px;">${sub}</div></div>${right}</div>`;
   const queued = id => syncQueue.some(q => q.action === 'savePPMForm' && q.payload && q.payload.form && q.payload.form.id === id);
   document.getElementById('wform-tiles').innerHTML = formTypes().map(t => `<button type="button" class="wform-tile" onclick="wformStart(${escWO(JSON.stringify(t))})">${escWO(t)}</button>`).join('');
@@ -3238,10 +3258,10 @@ function renderWFormsList() {
     (todo.length ? `<p class="ppm-sec-title" style="margin-top:${returned.length ? 16 : 4}px;">Needed for your time</p>` +
       todo.map(t => row(`wformFromRec(${escWO(JSON.stringify(t))})`, escWO(formLabel(t.type)) + ' · ' + escWO(t.property || 'No property'), escWO(fmtUKDate(t.date)), '<span class="ppm-tag bad">Not completed</span>')).join('') : '') +
     `<p class="ppm-sec-title" style="margin-top:16px;">Drafts</p>` +
-    (drafts.length ? drafts.map(f => row(`wformOpen('${escWO(f.id)}')`, escWO(formLabel(f.formType)) + ' · ' + escWO(f.property || 'No property yet'), escWO(fmtUKDate(f.date)), '<span class="ppm-tag wait">Draft</span>')).join('') : '<p class="text-muted" style="font-size:13px;">No drafts.</p>') +
+    (drafts.length ? drafts.map(f => row(`wformOpen('${escWO(f.id)}')`, escWO(formLabel(f.formType)) + ' · ' + escWO(f.property || 'No property yet'), escWO(fmtUKDate(f.date)), '<span class="ppm-tag wait">Draft</span>')).join('') : '<p class="text-muted" style="font-size:13px;">No drafts this week.</p>') +
     `<p class="ppm-sec-title" style="margin-top:16px;">Submitted</p>` +
     (done.length ? done.map(f => row(`wformView('${escWO(f.id)}')`, escWO(formLabel(f.formType)) + ' · ' + escWO(f.property), escWO(fmtUKDate(f.date)),
-      f.signedOffAt ? '<span class="ppm-tag ok">Signed off</span>' : queued(f.id) ? '<span class="ppm-tag wait">Waiting to sync</span>' : '<span class="ppm-tag wait">With the office</span>')).join('') : '<p class="text-muted" style="font-size:13px;">Nothing submitted yet.</p>');
+      f.signedOffAt ? '<span class="ppm-tag ok">Signed off</span>' : queued(f.id) ? '<span class="ppm-tag wait">Waiting to sync</span>' : '<span class="ppm-tag wait">With the office</span>')).join('') : '<p class="text-muted" style="font-size:13px;">Nothing submitted this week.</p>');
   renderWFormsLink();
 }
 function wformStart(type, preset) {
@@ -3250,6 +3270,7 @@ function wformStart(type, preset) {
 }
 // From a time entry or the to-do list: opens the matching form, or starts one filled in.
 function wformFromRec(t) {
+  wfShowWeekOf(t.date);
   const f = formMatch(myForms(), currentWorker, t.type, t.date, t.property);
   if (f && !isOpenForm(f)) { switchWorkerTab('forms'); wformView(f.id); return; }
   if (f) { switchWorkerTab('forms'); wformEdit(f, false); return; }
@@ -3298,6 +3319,7 @@ function wformClose() {
 }
 async function wformSaveDraft(quiet) {
   const el = wformMeta();
+  wfShowWeekOf(el.dataset.date);
   const f = ppmCollect(el);
   const payload = ppmPayload(el, f, 'draft');
   putLocalForm(payload);
@@ -3309,6 +3331,7 @@ async function wformSaveDraft(quiet) {
 }
 async function wformSubmit() {
   const el = wformMeta();
+  wfShowWeekOf(el.dataset.date);
   if (!el.dataset.property) { alert('Please pick the property.'); return; }
   if (!el.dataset.date) { alert('Please pick the date.'); return; }
   const other = formMatch(myForms(), currentWorker, el.dataset.formType, el.dataset.date, el.dataset.property);
