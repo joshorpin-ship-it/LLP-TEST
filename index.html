@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- BUILD MARKER: NB-179 (Forms: office can send a form back with a note; no All Yes) -->
+<!-- BUILD MARKER: NB-180 (Forms: job comes from the matching time or overtime; tags on the Overtime tab) -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>TEST · Timesheet App</title>
@@ -3393,6 +3393,15 @@ function setPPMFromData(list) {
   ppmForms = Object.values(byId);
 }
 // The form for a time entry or overtime request: linked to it, or filled in for the same job, place and day.
+// Time and overtime that a form covers, and the job(s) that came from them.
+function ppmMatchedRecs(f) {
+  const same = rec => rec.worker === f.worker && normaliseDate(rec.date) === f.date && recProperty(rec) === (f.property || '') && jobFormType(rec.jobId) === f.formType;
+  return entries.filter(same).concat(overtimeRequests.filter(o => o.status !== 'declined' && same(o)));
+}
+function ppmJobFor(f) {
+  if (f.jobId) return f.jobId;
+  return Array.from(new Set(ppmMatchedRecs(f).map(r => r.jobId))).join(', ');
+}
 function ppmChip(rec, isOT) {
   if (!rec || (isOT && rec.status === 'declined')) return '';
   const f = formForRec(rec, ppmForms);
@@ -3409,7 +3418,8 @@ function renderPPMBadge() {
   btn.innerHTML = 'Forms' + (n ? '<span class="tab-badge" title="' + n + ' awaiting sign-off">' + n + '</span>' : '');
 }
 function ppmJobText(f) {
-  const j = recurringJobs.find(x => x.id === f.jobId) || jobs.find(x => x.id === f.jobId);
+  const id = ppmJobFor(f).split(', ')[0];
+  const j = recurringJobs.find(x => x.id === id) || jobs.find(x => x.id === id);
   return j ? (j.description || '') : '';
 }
 function ppmWhen(iso) {
@@ -3435,7 +3445,7 @@ function renderPPMTab() {
     (status === 'all' || (status === 'signed' ? !!f.signedOffAt : status === 'returned' ? f.status === 'returned' : !f.signedOffAt && f.status !== 'returned')) &&
     (!wSel.value || f.worker === wSel.value) &&
     (!tSel.value || f.formType === tSel.value) &&
-    (!q || [f.property, f.jobId, ppmJobText(f)].join(' ').toLowerCase().indexOf(q) > -1)
+    (!q || [f.property, ppmJobFor(f), ppmJobText(f)].join(' ').toLowerCase().indexOf(q) > -1)
   ).sort((a, b) => status === 'waiting' ? String(a.date).localeCompare(String(b.date)) : String(b.date).localeCompare(String(a.date)));
   document.getElementById('ppm-older-btn').style.display = ppmOlderLoaded ? 'none' : '';
   const el = document.getElementById('ppm-list');
@@ -3447,7 +3457,7 @@ function renderPPMTab() {
     list.map(f => `<tr class="ppm-click" onclick="openPPMView('${escWO(f.id)}')">
       <td style="white-space:nowrap;">${escWO(fmtShortDate(f.date))}</td>
       <td>${escWO(f.worker)}</td>
-      <td>${f.jobId ? `<b>${escWO(f.jobId)}</b><div class="text-muted" style="font-size:12px;">${escWO(ppmJobText(f).slice(0, 80))}</div>` : '<span class="text-muted">—</span>'}</td>
+      <td>${ppmJobFor(f) ? `<b>${escWO(ppmJobFor(f))}</b><div class="text-muted" style="font-size:12px;">${escWO(ppmJobText(f).slice(0, 80))}</div>` : '<span class="text-muted" title="No time or overtime logged for this property and day yet">No time logged</span>'}</td>
       <td>${escWO(f.property)}</td>
       <td><div style="margin-bottom:3px;">${escWO(f.formType || 'PPM')}</div>${f.complete ? '<span class="ppm-tag ok">Complete</span>' : '<span class="ppm-tag bad">Incomplete</span>'}</td>
       <td>${f.status === 'returned' ? `<span class="ppm-tag bad">Sent back</span><div class="text-muted" style="font-size:12px;">${escWO(f.returnedBy)} · ${escWO(ppmWhen(f.returnedAt))}</div>` : f.signedOffAt ? `<span class="ppm-tag ok">Signed off</span><div class="text-muted" style="font-size:12px;">${escWO(f.signedOffBy)} · ${escWO(ppmWhen(f.signedOffAt))}</div>` : '<span class="ppm-tag wait">Awaiting</span>'}</td>
@@ -3511,9 +3521,9 @@ function ppmViewModel(f) {
   try { raised = JSON.parse(f.raisedWOs || '{}') || {}; } catch (e) { raised = {}; }
   secs.forEach(sec => sec.items.forEach(i => { i.wos = Array.isArray(raised[i.label]) ? raised[i.label] : []; }));
   const all = secs.flatMap(s => s.items);
-  const same = rec => rec.worker === f.worker && normaliseDate(rec.date) === f.date && recProperty(rec) === (f.property || '') && jobFormType(rec.jobId) === f.formType;
-  const eh = entries.filter(same).reduce((t, e) => t + (parseFloat(e.hours) || 0), 0);
-  const oh = overtimeRequests.filter(o => o.status !== 'declined' && same(o)).reduce((t, o) => t + (parseFloat(o.hours) || 0), 0);
+  const recs = ppmMatchedRecs(f);
+  const eh = recs.filter(r => entries.includes(r)).reduce((t, e) => t + (parseFloat(e.hours) || 0), 0);
+  const oh = recs.filter(r => !entries.includes(r)).reduce((t, o) => t + (parseFloat(o.hours) || 0), 0);
   const entry = eh ? { hours: fmtHrs(eh) } : null;
   const ot = oh ? { hours: fmtHrs(oh) } : null;
   return {
@@ -3541,7 +3551,7 @@ function ppmViewHTML(f, office) {
       <div>
         <div class="pv-kicker">${escWO(formLabel(f.formType))}</div>
         <div class="pv-prop">${escWO(f.property || 'No property')}</div>
-        ${f.jobId ? `<div class="pv-sub">${escWO(f.jobId)}${m.jobText ? ' · ' + escWO(m.jobText) : ''}</div>` : ''}
+        ${ppmJobFor(f) ? `<div class="pv-sub">${escWO(ppmJobFor(f))}${m.jobText ? ' · ' + escWO(m.jobText) : ''}</div>` : '<div class="pv-sub">No time logged for this property and day yet</div>'}
       </div>
       <div class="pv-badges">${f.complete ? '<span class="ppm-tag ok">Complete</span>' : '<span class="ppm-tag bad">Incomplete</span>'}${f.signedOffAt ? '<span class="ppm-tag ok">Signed off</span>' : f.status === 'returned' ? '<span class="ppm-tag bad">Sent back</span>' : office ? '<span class="ppm-tag wait">Awaiting sign-off</span>' : '<span class="ppm-tag wait">With the office</span>'}</div>
     </div>
@@ -3697,7 +3707,7 @@ async function exportPPMPdf() {
     doc.text(formLabel(f.formType).toUpperCase(), L, 11);
     doc.setFontSize(17); doc.text(wrap(f.property || 'No property', CW - 40)[0], L, 20);
     doc.setFont('helvetica', 'normal'); doc.setFontSize(9.5);
-    if (f.jobId) doc.text(wrap(f.jobId + (m.jobText ? '  ·  ' + m.jobText : ''), CW - 40)[0], L, 26);
+    if (ppmJobFor(f)) doc.text(wrap(ppmJobFor(f) + (m.jobText ? '  ·  ' + m.jobText : ''), CW - 40)[0], L, 26);
     doc.setFont('helvetica', 'bold'); doc.setFontSize(9);
     const status = (f.complete ? 'COMPLETE' : 'INCOMPLETE') + '  ·  ' + (f.signedOffAt ? 'SIGNED OFF' : 'AWAITING SIGN-OFF');
     doc.text(status, R, 11, { align: 'right' });
@@ -6525,7 +6535,7 @@ function renderOvertimeTab() {
     const sharedCells = `
       <td rowspan="${rowspan}" style="padding:6px 10px;font-size:12px;font-weight:500;vertical-align:top;">${o.worker}</td>
       <td rowspan="${rowspan}" style="padding:6px 10px;font-size:12px;vertical-align:top;">${otDayLabel(o.date)} ${fmtShortDate(o.date)}</td>
-      <td rowspan="${rowspan}" style="padding:6px 10px;font-size:12px;font-weight:600;vertical-align:top;">${o.jobId}</td>
+      <td rowspan="${rowspan}" style="padding:6px 10px;font-size:12px;font-weight:600;vertical-align:top;">${o.jobId}<div style="font-weight:400;max-width:110px;">${ppmChip(o, true)}</div></td>
       <td rowspan="${rowspan}" style="padding:6px 10px;font-size:12px;color:var(--color-text-secondary);vertical-align:top;">${propLabel(property, 35)}</td>
       <td rowspan="${rowspan}" style="padding:6px 10px;font-size:12px;color:var(--color-text-secondary);vertical-align:top;">${desc}</td>
       <td rowspan="${rowspan}" style="padding:6px 10px;font-size:12px;font-weight:500;text-align:center;vertical-align:top;">${o.hours}h</td>`;
