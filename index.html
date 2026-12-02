@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- BUILD MARKER: NB-178 (Forms: worker view of a submitted form uses the clearer office layout) -->
+<!-- BUILD MARKER: NB-179 (Forms: office can send a form back with a note; no All Yes) -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>TEST · Timesheet App</title>
@@ -701,6 +701,11 @@ label.ppm-label-missing { color: #b42318; }
 .pv-counts span:not(.c-no):not(.c-blank):not(:first-child) { color: var(--color-text-secondary); }
 .pv-alert, .pv-issues { margin-top: 10px; padding: 10px 12px; border-radius: var(--border-radius-md); border: 0.5px solid #f1b5ae; background: #fff5f4; font-size: 13px; }
 .pv-alert .pv-k, .pv-issues .pv-k { color: #b42318; }
+.pv-returned { margin-top: 10px; padding: 10px 12px; border-radius: var(--border-radius-md); border: 0.5px solid #f1b5ae; background: #fff5f4; font-size: 13px; }
+.pv-returned .pv-k { color: #b42318; }
+.pv-returned.old { border-color: var(--color-border-tertiary); background: var(--color-background-secondary); }
+.pv-returned.old .pv-k { color: var(--color-text-secondary); }
+.wf-returned { margin: 0 0 12px; padding: 10px 12px; border-radius: var(--border-radius-md); border: 0.5px solid #f1b5ae; background: #fff5f4; color: #7a1d14; font-size: 13px; }
 .pv-issue { padding: 3px 0; display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 .pv-raise { font-size: 11px; font-weight: 600; padding: 2px 9px; border-radius: 9px; white-space: nowrap; border: 0.5px solid #f1b5ae; background: #fdecea; color: #b42318; cursor: pointer; font-family: inherit; }
 .pv-raise:hover { background: #b42318; color: #fff; }
@@ -741,8 +746,6 @@ body.ss-lifting { padding-bottom: 75vh; }
 .wf-sec-head .ppm-sec-title { margin: 0; font-size: 12px; color: var(--color-text-primary); }
 .wf-sec-note { font-size: 12px; color: var(--color-text-secondary); margin-top: 2px; }
 .wf-sec-tools { display: flex; align-items: center; gap: 8px; flex: none; }
-.wf-allyes { border: 0.5px solid var(--color-border-secondary); background: var(--color-background-primary); border-radius: 14px; padding: 5px 12px; font-family: inherit; font-size: 12px; font-weight: 500; cursor: pointer; color: var(--color-text-primary); }
-.wf-allyes:active { background: #e7f6ec; }
 .wf-count { font-size: 12px; font-weight: 600; color: var(--color-text-secondary); min-width: 34px; text-align: right; }
 .wf-count.full { color: #166534; }
 #wform-body .ppm-row, #ppm-form .ppm-row { padding: 10px 14px; border-top: 0.5px solid var(--color-border-tertiary); gap: 12px; }
@@ -907,6 +910,7 @@ body.ss-lifting { padding-bottom: 75vh; }
                 <div><div class="wf-kicker">Property form</div><div id="wform-title" class="wf-title"></div></div>
                 <button type="button" class="wf-delete" id="wform-discard" onclick="wformDiscard()">Delete draft</button>
               </div>
+              <div id="wform-returned" class="wf-returned" style="display:none;"></div>
               <div class="grid2">
                 <div><label style="margin-top:0;">Date</label><input type="date" id="wform-date" onchange="wformMeta(); wformDirty = true;"></div>
                 <div id="rj-prop-wform" class="rj-prop-wrap" style="margin:0;"></div>
@@ -1528,6 +1532,7 @@ body.ss-lifting { padding-bottom: 75vh; }
             <div><label style="margin-top:0;">Status</label>
               <select id="ppm-f-status" onchange="renderPPMTab()">
                 <option value="waiting">Awaiting sign-off</option>
+                <option value="returned">Sent back</option>
                 <option value="signed">Signed off</option>
                 <option value="all">All</option>
               </select></div>
@@ -2953,8 +2958,9 @@ function formLabel(type) { return (type || 'PPM') + ' form'; }
 function myFormsKey() { return 'formDrafts:' + currentWorker; }
 function myLocalForms() { try { return JSON.parse(localStorage.getItem(myFormsKey()) || '{}') || {}; } catch (e) { return {}; } }
 function saveMyLocalForms(m) { try { localStorage.setItem(myFormsKey(), JSON.stringify(m)); } catch (e) {} }
+function isOpenForm(f) { return !!f && (f.status === 'draft' || f.status === 'returned'); }
 function putLocalForm(f) {
-  if (f.status !== 'draft') clearTimeout(ppmAutosaveTimer); const m = myLocalForms(); m[f.id] = { ...f, savedAt: Date.now() }; saveMyLocalForms(m); }
+  if (!isOpenForm(f)) clearTimeout(ppmAutosaveTimer); const m = myLocalForms(); m[f.id] = { ...f, savedAt: Date.now() }; saveMyLocalForms(m); }
 function dropLocalForm(id) { const m = myLocalForms(); delete m[id]; saveMyLocalForms(m); }
 function tidyLocalForms() {
   if (!currentWorker) return;
@@ -2963,7 +2969,7 @@ function tidyLocalForms() {
   const queued = new Set(syncQueue.filter(q => q.action === 'savePPMForm' && q.payload && q.payload.form).map(q => q.payload.form.id));
   Object.values(m).forEach(f => {
     if (f.status !== 'submitted' || queued.has(f.id)) return;
-    if (ppmForms.some(s => s.id === f.id && s.status !== 'draft')) { delete m[f.id]; changed = true; }
+    if (ppmForms.some(s => s.id === f.id && (!isOpenForm(s) || (s.returnedAt && (f.submittedAt || '') < s.returnedAt)))) { delete m[f.id]; changed = true; }
   });
   if (changed) saveMyLocalForms(m);
 }
@@ -2972,7 +2978,8 @@ function myForms() {
   ppmForms.filter(f => f.worker === currentWorker).forEach(f => byId[f.id] = { ...f });
   Object.values(myLocalForms()).forEach(f => {
     const s = byId[f.id];
-    if (s && s.status !== 'draft') return;
+    if (s && !isOpenForm(s)) return;
+    if (s && s.returnedAt && !isOpenForm(f) && (f.submittedAt || '') < s.returnedAt) return;
     byId[f.id] = { ...(s || {}), ...f };
   });
   return Object.values(byId);
@@ -2980,11 +2987,10 @@ function myForms() {
 // ── Rendering and reading a form ──────────────────────────────────
 function ppmFormHTML(type) {
   return `<div class="wf-hint">Tap <b>Yes</b> or <b>No</b> for each check — No asks what the issue is. Leave a check blank if you couldn't check it (e.g. room occupied).</div>` + formSections(type).map(sec => {
-    const hasYN = sec.items.some(it => it.type === 'yn');
     return `<div class="ppm-sec wf-card">
       <div class="wf-sec-head">
         <div><p class="ppm-sec-title">${escWO(sec.title)}</p>${sec.note ? `<div class="wf-sec-note">${escWO(sec.note)}</div>` : ''}</div>
-        <div class="wf-sec-tools">${hasYN ? `<button type="button" class="wf-allyes" onclick="ppmAllYes(this)">All Yes</button>` : ''}<span class="wf-count">0/${sec.items.length}</span></div>
+        <div class="wf-sec-tools"><span class="wf-count">0/${sec.items.length}</span></div>
       </div>
       ${sec.items.map(it => `<div class="ppm-row" data-label="${escWO(it.label)}" data-type="${it.type}">
         <span class="ppm-label">${escWO(it.label)}</span>
@@ -3026,18 +3032,6 @@ function ppmCounts(el) {
     fill.style.width = (total ? Math.round(done / total * 100) : 0) + '%';
     fill.classList.toggle('full', total > 0 && done === total);
   }
-}
-function ppmAllYes(btn) {
-  const sec = btn.closest('.ppm-sec');
-  sec.querySelectorAll('.ppm-row[data-type="yn"]').forEach(row => {
-    const wrap = row.querySelector('.ppm-yn');
-    if (wrap.dataset.value) return;
-    wrap.dataset.value = 'Yes';
-    wrap.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.textContent === 'Yes'));
-    row.classList.remove('ppm-missing');
-  });
-  ppmCounts(btn.closest('.ppm-form-host') || btn.closest('#ppm-form'));
-  ppmAutosave(btn);
 }
 function ppmNA(btn) {
   const inp = btn.parentElement.querySelector('input');
@@ -3132,6 +3126,7 @@ function ppmValidate(el, form) {
 }
 function ppmPayload(el, form, status) {
   const { touched, missing, noIssue, ...rest } = form;
+  if (status === 'draft' && el.dataset.returned) status = 'returned';
   return { ...rest, id: el.dataset.formId, formType: el.dataset.formType, status, worker: currentWorker,
     jobId: el.dataset.jobId, date: el.dataset.date, property: el.dataset.property || '' };
 }
@@ -3144,7 +3139,7 @@ function ppmAutosave(from) {
   ppmAutosaveTimer = setTimeout(() => {
     if (!el.dataset.formId || !el.dataset.formType || el.dataset.done) return;
     const prev = myLocalForms()[el.dataset.formId];
-    if (prev && prev.status !== 'draft') return;
+    if (prev && !isOpenForm(prev)) return;
     const f = ppmCollect(el);
     if (!f.touched) return;
     putLocalForm(ppmPayload(el, f, 'draft'));
@@ -3159,7 +3154,7 @@ document.addEventListener('input', e => { const h = e.target.closest && e.target
 const FORM_TODO_DAYS = 28;
 function formMatch(list, worker, type, date, property) {
   const hits = list.filter(f => f.worker === worker && f.formType === type && f.date === date && (f.property || '') === (property || ''));
-  return hits.find(f => f.status !== 'draft') || hits.find(f => f.status === 'draft') || null;
+  return hits.find(f => !isOpenForm(f)) || hits.find(f => f.status === 'returned') || hits.find(isOpenForm) || null;
 }
 function recProperty(rec) {
   if (rec.property) return rec.property;
@@ -3177,7 +3172,8 @@ function formTagWorker(rec) {
   const f = formForRec(rec, myForms());
   if (f === undefined) return '';
   const arg = escWO(JSON.stringify({ type: jobFormType(rec.jobId), date: normaliseDate(rec.date), property: recProperty(rec), jobId: rec.jobId }));
-  if (f && f.status !== 'draft') return `<button type="button" class="ppm-tag ok ppm-chip ppm-mini" onclick="wformFromRec(${arg})">Form submitted</button>`;
+  if (f && !isOpenForm(f)) return `<button type="button" class="ppm-tag ok ppm-chip ppm-mini" onclick="wformFromRec(${arg})">Form submitted</button>`;
+  if (f && f.status === 'returned') return `<button type="button" class="ppm-tag bad ppm-chip ppm-mini" onclick="wformFromRec(${arg})">Form sent back</button>`;
   if (f) return `<button type="button" class="ppm-tag wait ppm-chip ppm-mini" onclick="wformFromRec(${arg})">Form draft</button>`;
   return `<button type="button" class="ppm-tag bad ppm-chip ppm-mini" onclick="wformFromRec(${arg})">Form not completed</button>`;
 }
@@ -3217,7 +3213,7 @@ let wformDirty = false;
 function renderWFormsLink() {
   const b = document.getElementById('wtab-forms');
   if (!b) return;
-  const n = formTodo().length;
+  const n = formTodo().length + myForms().filter(f => f.status === 'returned').length;
   b.innerHTML = 'Forms' + (n ? '<span class="tab-badge" title="' + n + ' still to fill in">' + n + '</span>' : '');
 }
 function wformShowEditorChrome() {
@@ -3231,13 +3227,16 @@ function renderWFormsList() {
   document.getElementById('wform-list').style.display = '';
   const all = myForms();
   const todo = formTodo();
+  const returned = all.filter(f => f.status === 'returned').sort((a, b) => String(b.returnedAt).localeCompare(String(a.returnedAt)));
   const drafts = all.filter(f => f.status === 'draft').sort((a, b) => String(b.date).localeCompare(String(a.date)));
-  const done = all.filter(f => f.status !== 'draft').sort((a, b) => String(b.date).localeCompare(String(a.date)) || String(b.submittedAt || '').localeCompare(String(a.submittedAt || ''))).slice(0, 30);
+  const done = all.filter(f => !isOpenForm(f)).sort((a, b) => String(b.date).localeCompare(String(a.date)) || String(b.submittedAt || '').localeCompare(String(a.submittedAt || ''))).slice(0, 30);
   const row = (click, title, sub, right) => `<div class="wform-item" onclick="${click}"><div><b>${title}</b><div class="text-muted" style="font-size:12px;">${sub}</div></div>${right}</div>`;
   const queued = id => syncQueue.some(q => q.action === 'savePPMForm' && q.payload && q.payload.form && q.payload.form.id === id);
   document.getElementById('wform-tiles').innerHTML = formTypes().map(t => `<button type="button" class="wform-tile" onclick="wformStart(${escWO(JSON.stringify(t))})">${escWO(t)}</button>`).join('');
   document.getElementById('wform-list-body').innerHTML =
-    (todo.length ? `<p class="ppm-sec-title" style="margin-top:4px;">Needed for your time</p>` +
+    (returned.length ? `<p class="ppm-sec-title" style="margin-top:4px;color:#b42318;">Sent back to you</p>` +
+      returned.map(f => row(`wformOpen('${escWO(f.id)}')`, escWO(formLabel(f.formType)) + ' · ' + escWO(f.property || ''), escWO(fmtUKDate(f.date)) + (f.returnNote ? ' · <span style="color:#b42318;">' + escWO(f.returnNote) + '</span>' : ''), '<span class="ppm-tag bad">Sent back</span>')).join('') : '') +
+    (todo.length ? `<p class="ppm-sec-title" style="margin-top:${returned.length ? 16 : 4}px;">Needed for your time</p>` +
       todo.map(t => row(`wformFromRec(${escWO(JSON.stringify(t))})`, escWO(formLabel(t.type)) + ' · ' + escWO(t.property || 'No property'), escWO(fmtUKDate(t.date)), '<span class="ppm-tag bad">Not completed</span>')).join('') : '') +
     `<p class="ppm-sec-title" style="margin-top:16px;">Drafts</p>` +
     (drafts.length ? drafts.map(f => row(`wformOpen('${escWO(f.id)}')`, escWO(formLabel(f.formType)) + ' · ' + escWO(f.property || 'No property yet'), escWO(fmtUKDate(f.date)), '<span class="ppm-tag wait">Draft</span>')).join('') : '<p class="text-muted" style="font-size:13px;">No drafts.</p>') +
@@ -3253,7 +3252,7 @@ function wformStart(type, preset) {
 // From a time entry or the to-do list: opens the matching form, or starts one filled in.
 function wformFromRec(t) {
   const f = formMatch(myForms(), currentWorker, t.type, t.date, t.property);
-  if (f && f.status !== 'draft') { switchWorkerTab('forms'); wformView(f.id); return; }
+  if (f && !isOpenForm(f)) { switchWorkerTab('forms'); wformView(f.id); return; }
   if (f) { switchWorkerTab('forms'); wformEdit(f, false); return; }
   wformStart(t.type, t);
 }
@@ -3269,8 +3268,11 @@ function wformEdit(f, isNew) {
   rjPropShow('rj-prop-wform');
   rjPropSetValue('rj-prop-wform', f.property || '');
   const el = document.getElementById('wform-body');
-  Object.assign(el.dataset, { formId: f.id, formType: f.formType || formTypes()[0], jobId: f.jobId || '', loadedFrom: isNew ? '' : 'draft' });
-  document.getElementById('wform-discard').style.display = isNew ? 'none' : '';
+  Object.assign(el.dataset, { formId: f.id, formType: f.formType || formTypes()[0], jobId: f.jobId || '', loadedFrom: isNew ? '' : 'draft', returned: f.status === 'returned' ? '1' : '' });
+  const rb = document.getElementById('wform-returned');
+  rb.style.display = f.status === 'returned' ? '' : 'none';
+  rb.innerHTML = f.status === 'returned' ? `<b>Sent back by ${escWO(f.returnedBy || 'the office')}</b>${f.returnedAt ? ' · ' + escWO(ppmWhen(f.returnedAt)) : ''}<div style="margin-top:3px;">${escWO(f.returnNote || '')}</div><div class="text-muted" style="margin-top:4px;font-size:12px;">Make the changes, then submit it again.</div>` : '';
+  document.getElementById('wform-discard').style.display = isNew || f.status === 'returned' ? 'none' : '';
   wformDirty = false;
   wformMeta();
   document.getElementById('wform-title').textContent = formLabel(el.dataset.formType);
@@ -3302,7 +3304,7 @@ async function wformSaveDraft(quiet) {
   putLocalForm(payload);
   wformDirty = false;
   el.dataset.loadedFrom = 'draft';
-  document.getElementById('wform-discard').style.display = '';
+  document.getElementById('wform-discard').style.display = el.dataset.returned ? 'none' : '';
   queueOrSend('savePPMForm', { form: payload });
   if (!quiet) setSyncStatus('worker', 'synced', 'Draft saved');
 }
@@ -3311,7 +3313,7 @@ async function wformSubmit() {
   if (!el.dataset.property) { alert('Please pick the property.'); return; }
   if (!el.dataset.date) { alert('Please pick the date.'); return; }
   const other = formMatch(myForms(), currentWorker, el.dataset.formType, el.dataset.date, el.dataset.property);
-  if (other && other.id !== el.dataset.formId && other.status !== 'draft') { alert('A ' + formLabel(el.dataset.formType) + ' has already been submitted for this property on this date.'); return; }
+  if (other && other.id !== el.dataset.formId && !isOpenForm(other)) { alert('A ' + formLabel(el.dataset.formType) + ' has already been submitted for this property on this date.'); return; }
   const f = ppmCollect(el);
   if (!ppmValidate(el, f)) return;
   if (!confirm('Submit this form? You will not be able to change it afterwards.')) return;
@@ -3343,7 +3345,7 @@ async function wformDiscard() {
 }
 async function wformView(id) {
   const local = myLocalForms()[id];
-  if (local && local.status !== 'draft') { wformShowReadOnly({ ...local, answers: Object.keys(local.answers || {}).map(k => ({ label: k, value: local.answers[k] })) }); return; }
+  if (local && !isOpenForm(local)) { wformShowReadOnly({ ...local, answers: Object.keys(local.answers || {}).map(k => ({ label: k, value: local.answers[k] })) }); return; }
   const body = document.getElementById('wform-body');
   document.getElementById('wform-list').style.display = 'none';
   document.getElementById('wform-editor').style.display = '';
@@ -3396,14 +3398,14 @@ function ppmChip(rec, isOT) {
   const f = formForRec(rec, ppmForms);
   if (f === undefined) return '';
   if (!f) return normaliseDate(rec.date) >= formTodoFrom() || !ppmOlderLoaded ? '<span class="ppm-tag bad ppm-mini">Form not completed</span>' : '';
-  const cls = f.signedOffAt ? 'ok' : !f.complete ? 'bad' : 'wait';
-  const txt = f.signedOffAt ? 'Form signed off' : !f.complete ? 'Form incomplete' : 'Form to sign off';
+  const cls = f.signedOffAt ? 'ok' : f.status === 'returned' || !f.complete ? 'bad' : 'wait';
+  const txt = f.signedOffAt ? 'Form signed off' : f.status === 'returned' ? 'Form sent back' : !f.complete ? 'Form incomplete' : 'Form to sign off';
   return `<button type="button" class="ppm-tag ${cls} ppm-chip ppm-mini" onclick="openPPMView('${escWO(f.id)}')">${txt}</button>`;
 }
 function renderPPMBadge() {
   const btn = document.getElementById('otab-ppm');
   if (!btn) return;
-  const n = ppmForms.filter(f => !f.signedOffAt).length;
+  const n = ppmForms.filter(f => !f.signedOffAt && f.status !== 'returned').length;
   btn.innerHTML = 'Forms' + (n ? '<span class="tab-badge" title="' + n + ' awaiting sign-off">' + n + '</span>' : '');
 }
 function ppmJobText(f) {
@@ -3430,7 +3432,7 @@ function renderPPMTab() {
   const status = document.getElementById('ppm-f-status').value;
   const q = document.getElementById('ppm-f-search').value.trim().toLowerCase();
   const list = ppmForms.filter(f =>
-    (status === 'all' || (status === 'signed') === !!f.signedOffAt) &&
+    (status === 'all' || (status === 'signed' ? !!f.signedOffAt : status === 'returned' ? f.status === 'returned' : !f.signedOffAt && f.status !== 'returned')) &&
     (!wSel.value || f.worker === wSel.value) &&
     (!tSel.value || f.formType === tSel.value) &&
     (!q || [f.property, f.jobId, ppmJobText(f)].join(' ').toLowerCase().indexOf(q) > -1)
@@ -3448,7 +3450,7 @@ function renderPPMTab() {
       <td>${f.jobId ? `<b>${escWO(f.jobId)}</b><div class="text-muted" style="font-size:12px;">${escWO(ppmJobText(f).slice(0, 80))}</div>` : '<span class="text-muted">—</span>'}</td>
       <td>${escWO(f.property)}</td>
       <td><div style="margin-bottom:3px;">${escWO(f.formType || 'PPM')}</div>${f.complete ? '<span class="ppm-tag ok">Complete</span>' : '<span class="ppm-tag bad">Incomplete</span>'}</td>
-      <td>${f.signedOffAt ? `<span class="ppm-tag ok">Signed off</span><div class="text-muted" style="font-size:12px;">${escWO(f.signedOffBy)} · ${escWO(ppmWhen(f.signedOffAt))}</div>` : '<span class="ppm-tag wait">Awaiting</span>'}</td>
+      <td>${f.status === 'returned' ? `<span class="ppm-tag bad">Sent back</span><div class="text-muted" style="font-size:12px;">${escWO(f.returnedBy)} · ${escWO(ppmWhen(f.returnedAt))}</div>` : f.signedOffAt ? `<span class="ppm-tag ok">Signed off</span><div class="text-muted" style="font-size:12px;">${escWO(f.signedOffBy)} · ${escWO(ppmWhen(f.signedOffAt))}</div>` : '<span class="ppm-tag wait">Awaiting</span>'}</td>
     </tr>`).join('') + `</tbody></table>`;
 }
 async function ppmLoadOlder() {
@@ -3541,13 +3543,16 @@ function ppmViewHTML(f, office) {
         <div class="pv-prop">${escWO(f.property || 'No property')}</div>
         ${f.jobId ? `<div class="pv-sub">${escWO(f.jobId)}${m.jobText ? ' · ' + escWO(m.jobText) : ''}</div>` : ''}
       </div>
-      <div class="pv-badges">${f.complete ? '<span class="ppm-tag ok">Complete</span>' : '<span class="ppm-tag bad">Incomplete</span>'}${f.signedOffAt ? '<span class="ppm-tag ok">Signed off</span>' : office ? '<span class="ppm-tag wait">Awaiting sign-off</span>' : '<span class="ppm-tag wait">With the office</span>'}</div>
+      <div class="pv-badges">${f.complete ? '<span class="ppm-tag ok">Complete</span>' : '<span class="ppm-tag bad">Incomplete</span>'}${f.signedOffAt ? '<span class="ppm-tag ok">Signed off</span>' : f.status === 'returned' ? '<span class="ppm-tag bad">Sent back</span>' : office ? '<span class="ppm-tag wait">Awaiting sign-off</span>' : '<span class="ppm-tag wait">With the office</span>'}</div>
     </div>
     <div class="pv-meta">
       <div><div class="pv-k">Worker</div>${escWO(f.worker)}</div>
       <div><div class="pv-k">Date</div>${escWO(ppmLongDate(f.date))}${m.hours ? ' · ' + escWO(m.hours) : ''}</div>
       <div><div class="pv-k">Submitted</div>${escWO(ppmWhen(f.submittedAt))}${f.updatedAt && f.updatedAt !== f.submittedAt ? '<div class="text-muted" style="font-size:11px;">changed ' + escWO(ppmWhen(f.updatedAt)) + '</div>' : ''}</div>
     </div>
+    ${f.returnedAt ? (f.status === 'returned'
+      ? `<div class="pv-returned"><div class="pv-k">Sent back to the worker</div>${escWO(f.returnNote || '')}<div class="text-muted" style="font-size:12px;margin-top:3px;">${escWO(f.returnedBy || '')} · ${escWO(ppmWhen(f.returnedAt))} · waiting for them to submit it again</div></div>`
+      : `<div class="pv-returned old"><div class="pv-k">Sent back earlier</div>${escWO(f.returnNote || '')}<div class="text-muted" style="font-size:12px;margin-top:3px;">${escWO(f.returnedBy || '')} · ${escWO(ppmWhen(f.returnedAt))} · submitted again ${escWO(ppmWhen(f.submittedAt))}</div></div>`) : ''}
     <div class="pv-counts"><span><b>${m.counts.ok}</b> OK</span><span class="${m.counts.no ? 'c-no' : ''}"><b>${m.counts.no}</b> issue${m.counts.no === 1 ? '' : 's'}</span><span class="${m.counts.blank ? 'c-blank' : ''}"><b>${m.counts.blank}</b> not checked</span></div>
     ${f.complete ? '' : `<div class="pv-alert"><div class="pv-k">Not fully completed</div>${f.uncheckedAreas ? '<b>Unchecked:</b> ' + escWO(f.uncheckedAreas) + '<br>' : ''}<b>Reason:</b> ${escWO(f.reasons || f.incompleteReason || 'No reason given')}</div>`}
     ${m.issues.length ? `<div class="pv-issues"><div class="pv-k">Issues found</div>${m.issues.map(i => `<div class="pv-issue"><span><b>${escWO(i.label)}</b>${i.note ? ' — ' + escWO(i.note) : ' <span class="text-muted">(no detail given)</span>'}</span>${raiseBtn(i)}</div>`).join('')}</div>` : ''}
@@ -3564,12 +3569,14 @@ function renderPPMView(f) {
   ppmViewForm = f;
   document.getElementById('ppm-view-body').innerHTML = ppmViewHTML(f, true);
   const sumF = ppmForms.find(x => x.id === f.id);
-  if (sumF) Object.assign(sumF, { signedOffBy: f.signedOffBy, signedOffAt: f.signedOffAt, signOffNote: f.signOffNote, complete: f.complete });
-  document.getElementById('ppm-view-actions').innerHTML = (f.signedOffAt ? '' : `<label style="margin-top:0;">Sign-off note (optional)</label><textarea id="ppm-signoff-note" rows="2"></textarea>`) + `
+  if (sumF) Object.assign(sumF, { signedOffBy: f.signedOffBy, signedOffAt: f.signedOffAt, signOffNote: f.signOffNote, complete: f.complete, status: f.status, returnNote: f.returnNote, returnedBy: f.returnedBy, returnedAt: f.returnedAt });
+  const open = !f.signedOffAt && f.status !== 'returned';
+  document.getElementById('ppm-view-actions').innerHTML = (open ? `<label style="margin-top:0;">Note <span class="text-muted" style="font-weight:400;">— needed to send it back, optional when signing off</span></label><textarea id="ppm-signoff-note" rows="2"></textarea>` : '') + `
     <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:10px;flex-wrap:wrap;">
       <button class="btn" id="ppm-export-btn" onclick="exportPPMPdf()">Export PDF</button>
       ${f.signedOffAt && isAdminUser() ? `<button class="btn" id="ppm-undo-btn" onclick="signOffPPM('${escWO(f.id)}', true)">Undo sign-off</button>` : ''}
-      ${f.signedOffAt ? '' : `<button class="btn btn-primary" id="ppm-sign-btn" onclick="signOffPPM('${escWO(f.id)}', false)">Sign off</button>`}
+      ${open ? `<button class="btn" id="ppm-back-btn" style="color:#b42318;" onclick="sendBackPPM('${escWO(f.id)}')">Send back</button>` : ''}
+      ${open ? `<button class="btn btn-primary" id="ppm-sign-btn" onclick="signOffPPM('${escWO(f.id)}', false)">Sign off</button>` : ''}
       <button class="btn" onclick="closePPMView()">Close</button>
     </div>`;
 }
@@ -3619,6 +3626,26 @@ function ppmRefreshViews() {
   renderPPMBadge();
   if (document.getElementById('office-tab-ppm').style.display === 'block') renderPPMTab();
   if (document.getElementById('office-tab-entries').style.display === 'block') renderOfficeEntries();
+}
+async function sendBackPPM(id) {
+  const noteEl = document.getElementById('ppm-signoff-note');
+  const note = (noteEl ? noteEl.value : '').trim();
+  if (!note) { if (noteEl) { noteEl.classList.add('ppm-field-missing'); noteEl.focus(); } alert('Please write a note saying what needs changing before sending it back.'); return; }
+  if (!confirm('Send this form back to ' + ((ppmViewForm && ppmViewForm.worker) || 'the worker') + '?')) return;
+  const btn = document.getElementById('ppm-back-btn');
+  if (btn) { btn.disabled = true; btn.textContent = 'Sending back…'; }
+  try {
+    const res = await api('sendBackPPMForm', { id, note, performedBy: officeUser ? officeUser.name : '' });
+    if (!res || res.error) throw new Error((res && res.error) || 'No reply');
+    const upd = { status: 'returned', returnNote: res.returnNote || note, returnedBy: res.returnedBy || (officeUser ? officeUser.name : ''), returnedAt: res.returnedAt || new Date().toISOString() };
+    const sumF = ppmForms.find(x => x.id === id);
+    if (sumF) Object.assign(sumF, upd);
+    if (ppmViewing === id) renderPPMView(Object.assign({}, ppmViewForm, upd));
+    ppmRefreshViews();
+  } catch (err) {
+    alert('Could not send the form back: ' + (err.message || err));
+    if (btn) { btn.disabled = false; btn.textContent = 'Send back'; }
+  }
 }
 async function signOffPPM(id, undo) {
   if (undo && !confirm('Undo this sign-off? The form will go back to awaiting sign-off.')) return;
