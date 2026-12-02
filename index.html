@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- BUILD MARKER: NB-185 (Forms: creating a WO from a form goes straight back to the form) -->
+<!-- BUILD MARKER: NB-186 (Forms: office can edit a submitted form; changes are recorded) -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>TEST · Timesheet App</title>
@@ -721,7 +721,7 @@ label.ppm-label-missing { color: #b42318; }
 .pv-pill.no { background: #fdecea; color: #b42318; }
 .pv-pill.blank { background: #fff3cd; color: #856404; }
 .pv-val { font-weight: 600; text-align: right; }
-#wform-body .wf-readonly { padding-top: 4px; }
+:is(#wform-body, #ppm-edit-body) .wf-readonly { padding-top: 4px; }
 .pv-texts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 14px; font-size: 13px; white-space: pre-wrap; }
 .pv-text { padding: 10px 12px; border: 0.5px solid var(--color-border-tertiary); border-radius: var(--border-radius-md); }
 @media (max-width: 700px) { .pv-grid, .pv-texts, .pv-meta { grid-template-columns: 1fr; } .pv-item:nth-child(odd) { border-right: none; } }
@@ -744,19 +744,19 @@ body.ss-lifting { padding-bottom: 75vh; }
 .wf-sec-tools { display: flex; align-items: center; gap: 8px; flex: none; }
 .wf-count { font-size: 12px; font-weight: 600; color: var(--color-text-secondary); min-width: 34px; text-align: right; }
 .wf-count.full { color: #166534; }
-#wform-body .ppm-row { padding: 10px 14px; border-top: 0.5px solid var(--color-border-tertiary); gap: 12px; }
-#wform-body .wf-sec-head + .ppm-row { border-top: none; }
-#wform-body .ppm-label { font-size: 14px; }
-#wform-body .ppm-row.is-no { background: #fff8f7; }
-#wform-body .ppm-yn { border: none; gap: 6px; background: none; border-radius: 0; overflow: visible; }
-#wform-body .ppm-yn button { min-width: 64px; height: 38px; padding: 0 14px; border-radius: 19px; border: 0.5px solid var(--color-border-secondary); background: var(--color-background-primary); color: var(--color-text-secondary); font-size: 14px; font-weight: 500; }
-#wform-body .ppm-yn button + button { border-left: 0.5px solid var(--color-border-secondary); }
-#wform-body .ppm-yn button.yn-yes.on { background: #e7f6ec; border-color: #86c79b; color: #166534; font-weight: 600; }
-#wform-body .ppm-yn button.yn-no.on { background: #fdecea; border-color: #f1a39a; color: #b42318; font-weight: 600; }
-#wform-body .ppm-issue { border-color: #f1a39a; background: #fff; margin: 8px 0 0; }
-#wform-body .ppm-missing .ppm-yn button { border-color: #b42318; }
+:is(#wform-body, #ppm-edit-body) .ppm-row { padding: 10px 14px; border-top: 0.5px solid var(--color-border-tertiary); gap: 12px; }
+:is(#wform-body, #ppm-edit-body) .wf-sec-head + .ppm-row { border-top: none; }
+:is(#wform-body, #ppm-edit-body) .ppm-label { font-size: 14px; }
+:is(#wform-body, #ppm-edit-body) .ppm-row.is-no { background: #fff8f7; }
+:is(#wform-body, #ppm-edit-body) .ppm-yn { border: none; gap: 6px; background: none; border-radius: 0; overflow: visible; }
+:is(#wform-body, #ppm-edit-body) .ppm-yn button { min-width: 64px; height: 38px; padding: 0 14px; border-radius: 19px; border: 0.5px solid var(--color-border-secondary); background: var(--color-background-primary); color: var(--color-text-secondary); font-size: 14px; font-weight: 500; }
+:is(#wform-body, #ppm-edit-body) .ppm-yn button + button { border-left: 0.5px solid var(--color-border-secondary); }
+:is(#wform-body, #ppm-edit-body) .ppm-yn button.yn-yes.on { background: #e7f6ec; border-color: #86c79b; color: #166534; font-weight: 600; }
+:is(#wform-body, #ppm-edit-body) .ppm-yn button.yn-no.on { background: #fdecea; border-color: #f1a39a; color: #b42318; font-weight: 600; }
+:is(#wform-body, #ppm-edit-body) .ppm-issue { border-color: #f1a39a; background: #fff; margin: 8px 0 0; }
+:is(#wform-body, #ppm-edit-body) .ppm-missing .ppm-yn button { border-color: #b42318; }
 .wf-text { display: inline-flex; gap: 6px; align-items: center; flex: none; }
-#wform-body .ppm-text { width: 150px; max-width: 40vw; margin: 0; }
+:is(#wform-body, #ppm-edit-body) .ppm-text { width: 150px; max-width: 40vw; margin: 0; }
 .wf-na { height: 38px; padding: 0 12px; border-radius: 19px; border: 0.5px solid var(--color-border-secondary); background: var(--color-background-primary); font-family: inherit; font-size: 13px; color: var(--color-text-secondary); cursor: pointer; }
 .wf-notes { padding: 12px 14px; }
 .wf-notes .ppm-sec-title { margin: 0 0 4px; color: var(--color-text-primary); }
@@ -3025,7 +3025,7 @@ function ppmNA(btn) {
   const inp = btn.parentElement.querySelector('input');
   inp.value = inp.value.trim().toUpperCase() === 'N/A' ? '' : 'N/A';
   ppmClearMissing(inp);
-  ppmCounts(btn.closest('.ppm-form-host'));
+  ppmCounts(btn.closest('.ppm-form-host') || btn.closest('#ppm-edit-body'));
   ppmAutosave(inp);
 }
 function ppmFill(el, f) {
@@ -3059,7 +3059,7 @@ function ppmPick(btn, v) {
     if (on) issue.focus();
   }
   ppmClearMissing(btn);
-  ppmCounts(btn.closest('.ppm-form-host'));
+  ppmCounts(btn.closest('.ppm-form-host') || btn.closest('#ppm-edit-body'));
   ppmAutosave(btn);
 }
 function ppmClearMissing(el) { const row = el.closest('.ppm-row'); if (row) row.classList.remove('ppm-missing'); }
@@ -3134,7 +3134,13 @@ function ppmAutosave(from) {
     if (el.id === 'wform-body') wformDirty = true;
   }, 500);
 }
-document.addEventListener('input', e => { const h = e.target.closest && e.target.closest('.ppm-form-host'); if (h) { ppmAutosave(e.target); if (e.target.classList.contains('ppm-text')) ppmCounts(h); } });
+document.addEventListener('input', e => {
+  if (!e.target.closest) return;
+  const h = e.target.closest('.ppm-form-host');
+  if (h) ppmAutosave(e.target);
+  const c = h || e.target.closest('#ppm-edit-body');
+  if (c && e.target.classList.contains('ppm-text')) ppmCounts(c);
+});
 
 // ── Forms and time: a form belongs to a worker, form type, property and day ──
 // Time against a job that needs a form is matched to the form by those four,
@@ -3564,6 +3570,7 @@ function ppmViewHTML(f, office) {
     ${f.returnedAt ? (f.status === 'returned'
       ? `<div class="pv-returned"><div class="pv-k">Sent back to the worker</div>${escWO(f.returnNote || '')}<div class="text-muted" style="font-size:12px;margin-top:3px;">${escWO(f.returnedBy || '')} · ${escWO(ppmWhen(f.returnedAt))} · waiting for them to submit it again</div></div>`
       : `<div class="pv-returned old"><div class="pv-k">Sent back earlier</div>${escWO(f.returnNote || '')}<div class="text-muted" style="font-size:12px;margin-top:3px;">${escWO(f.returnedBy || '')} · ${escWO(ppmWhen(f.returnedAt))} · submitted again ${escWO(ppmWhen(f.submittedAt))}</div></div>`) : ''}
+    ${(() => { let log = []; try { log = JSON.parse(f.officeEdits || '[]') || []; } catch (e) {} return log.length ? `<div class="pv-returned old"><div class="pv-k">Changed by the office</div>${log.map(e => `<div style="margin-top:4px;"><span class="text-muted" style="font-size:12px;">${escWO(e.by)} · ${escWO(ppmWhen(e.at))}</div>${(e.changes || []).map(c => `<div>${escWO(c.label)}: <s class="text-muted">${escWO(c.from || '—')}</s> → <b>${escWO(c.to || '—')}</b></div>`).join('')}`).join('')}</div>` : ''; })()}
     <div class="pv-counts"><span><b>${m.counts.ok}</b> OK</span><span class="${m.counts.no ? 'c-no' : ''}"><b>${m.counts.no}</b> issue${m.counts.no === 1 ? '' : 's'}</span><span class="${m.counts.blank ? 'c-blank' : ''}"><b>${m.counts.blank}</b> not checked</span></div>
     ${f.complete ? '' : `<div class="pv-alert"><div class="pv-k">Not fully completed</div>${f.uncheckedAreas ? '<b>Unchecked:</b> ' + escWO(f.uncheckedAreas) + '<br>' : ''}<b>Reason:</b> ${escWO(f.reasons || f.incompleteReason || 'No reason given')}</div>`}
     ${m.issues.length ? `<div class="pv-issues"><div class="pv-k">Issues found</div>${m.issues.map(i => `<div class="pv-issue"><span><b>${escWO(i.label)}</b>${i.note ? ' — ' + escWO(i.note) : ' <span class="text-muted">(no detail given)</span>'}</span>${raiseBtn(i)}</div>`).join('')}</div>` : ''}
@@ -3587,6 +3594,7 @@ function renderPPMView(f) {
       <button class="btn" id="ppm-export-btn" onclick="exportPPMPdf()">Export PDF</button>
       <button class="btn" id="ppm-xlsx-btn" onclick="exportPPMXlsx()">Export Excel</button>
       ${f.signedOffAt && isAdminUser() ? `<button class="btn" id="ppm-undo-btn" onclick="signOffPPM('${escWO(f.id)}', true)">Undo sign-off</button>` : ''}
+      ${open ? `<button class="btn" id="ppm-edit-btn" onclick="ppmEditStart()">Edit</button>` : ''}
       ${open ? `<button class="btn" id="ppm-back-btn" style="color:#b42318;" onclick="sendBackPPM('${escWO(f.id)}')">Send back</button>` : ''}
       ${open ? `<button class="btn btn-primary" id="ppm-sign-btn" onclick="signOffPPM('${escWO(f.id)}', false)">Sign off</button>` : ''}
       <button class="btn" onclick="closePPMView()">Close</button>
@@ -3647,6 +3655,43 @@ function ppmRefreshViews() {
   renderPPMBadge();
   if (document.getElementById('office-tab-ppm').style.display === 'block') renderPPMTab();
   if (document.getElementById('office-tab-entries').style.display === 'block') renderOfficeEntries();
+}
+// The office correcting small things on a submitted form, without sending it back.
+function ppmEditStart() {
+  const f = ppmViewForm;
+  if (!f) return;
+  const ans = {};
+  (f.answers || []).forEach(a => ans[a.label] = a.value);
+  document.getElementById('ppm-view-body').innerHTML = `
+    <div class="pv-head"><div><div class="pv-kicker">Editing ${escWO(formLabel(f.formType))}</div><div class="pv-prop">${escWO(f.property || '')}</div>
+      <div class="pv-sub">${escWO(f.worker)} · ${escWO(ppmLongDate(f.date))} · your changes are recorded on the form</div></div></div>
+    <div id="ppm-edit-body" style="margin-top:12px;">${ppmFormHTML(f.formType)}</div>`;
+  const el = document.getElementById('ppm-edit-body');
+  ppmFill(el, { answers: ans, generalNotes: f.generalNotes, uncheckedAreas: f.uncheckedAreas, reasons: f.reasons });
+  document.getElementById('ppm-view-actions').innerHTML = `<div style="display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;">
+      <button class="btn" onclick="renderPPMView(ppmViewForm)">Cancel</button>
+      <button class="btn btn-primary" id="ppm-edit-save" onclick="ppmEditSave()">Save changes</button></div>`;
+  document.getElementById('ppm-view-modal').scrollTop = 0;
+}
+async function ppmEditSave() {
+  const f = ppmViewForm, el = document.getElementById('ppm-edit-body');
+  if (!f || !el) return;
+  const form = ppmCollect(el);
+  if (!ppmValidate(el, form)) return;
+  const btn = document.getElementById('ppm-edit-save');
+  btn.disabled = true; btn.textContent = 'Saving…';
+  try {
+    const res = await api('officeEditPPMForm', { form: { id: f.id, answers: form.answers, complete: form.complete, generalNotes: form.generalNotes, uncheckedAreas: form.uncheckedAreas, reasons: form.reasons }, performedBy: officeUser ? officeUser.name : '' });
+    if (!res || res.error) throw new Error((res && res.error) || 'No reply');
+    if (res.unchanged) { renderPPMView(f); return; }
+    const sumF = ppmForms.find(x => x.id === f.id);
+    if (sumF) Object.assign(sumF, { complete: form.complete, editedBy: res.editedBy, editedAt: res.editedAt });
+    ppmRefreshViews();
+    openPPMView(f.id);
+  } catch (err) {
+    alert('Could not save the changes: ' + (err.message || err));
+    btn.disabled = false; btn.textContent = 'Save changes';
+  }
 }
 async function sendBackPPM(id) {
   const noteEl = document.getElementById('ppm-signoff-note');
@@ -3760,6 +3805,9 @@ async function exportPPMXlsx() {
     textBlock('ADDITIONAL COMMENTS:', f.generalNotes);
     textBlock('UNCHECKED AREAS:', f.uncheckedAreas);
     textBlock('REASONS (i.e. Access):', f.reasons || (f.complete ? '' : f.incompleteReason));
+    let edits = [];
+    try { edits = JSON.parse(f.officeEdits || '[]') || []; } catch (e) {}
+    if (edits.length) textBlock('CHANGED BY THE OFFICE:', edits.map(e => e.by + ', ' + ppmLongWhen(e.at) + ': ' + (e.changes || []).map(c => c.label + ' ' + (c.from || '—') + ' → ' + (c.to || '—')).join('; ')).join('\n'));
     if (f.returnedAt) textBlock(f.status === 'returned' ? 'SENT BACK TO THE WORKER:' : 'SENT BACK EARLIER:', (f.returnNote || '') + '  —  ' + (f.returnedBy || '') + ', ' + ppmLongWhen(f.returnedAt));
     put(r, 1, 'SIGN-OFF:', bold());
     put(r, 2, f.signedOffAt ? 'Signed off by ' + f.signedOffBy + ' on ' + ppmLongWhen(f.signedOffAt) + (f.signOffNote ? '  —  ' + f.signOffNote : '') : 'Not yet signed off', { font: { color: { argb: f.signedOffAt ? green : amber } } });
@@ -3870,6 +3918,9 @@ async function exportPPMPdf() {
     });
 
     y += 2;
+    let pdfEdits = [];
+    try { pdfEdits = JSON.parse(f.officeEdits || '[]') || []; } catch (e) {}
+    if (pdfEdits.length) box('Changed by the office', pdfEdits.map(e => e.by + ', ' + ppmLongWhen(e.at) + ': ' + (e.changes || []).map(c => c.label + ' ' + (c.from || '—') + ' -> ' + (c.to || '—')).join('; ')), [108, 117, 125], [248, 249, 250]);
     if (f.signedOffAt) box('Signed off', ['By ' + f.signedOffBy + ' on ' + ppmLongWhen(f.signedOffAt)].concat(f.signOffNote ? [f.signOffNote] : []), green, [237, 247, 241]);
     else box('Sign-off', ['Not yet signed off by the office'], amber, [255, 248, 225]);
 
