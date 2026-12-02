@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- BUILD MARKER: NB-174 (Photos: Take photo button opens the camera on tablets) -->
+<!-- BUILD MARKER: NB-175 (Photos: Take photo and Add photos buttons the same size) -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>TEST · Timesheet App</title>
@@ -280,8 +280,9 @@ textarea { height: 60px; resize: none; }
 .photo-cap { font-size: 12px; margin-top: 6px; word-break: break-word; }
 .photo-meta { font-size: 11px; color: var(--color-text-secondary); margin-top: 2px; }
 .photo-lock { font-size: 12px; color: var(--color-text-secondary); font-style: italic; }
-.photo-add-actions { display: flex; gap: 8px; flex-wrap: wrap; }
-.photo-pick { position: relative; overflow: hidden; cursor: pointer; }
+.photo-add-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.photo-add-actions > .btn { margin: 0 !important; height: 40px; min-height: 40px !important; padding-top: 0 !important; padding-bottom: 0 !important; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; line-height: 1; }
+.photo-pick { position: relative; overflow: hidden; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; min-width: 112px; box-sizing: border-box; }
 .photo-pick input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
 .photo-pick.photo-pick-off { opacity: 0.5; pointer-events: none; }
 .photo-pend-row input:disabled { background: var(--color-background-secondary); color: var(--color-text-secondary); }
