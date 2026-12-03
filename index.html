@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- BUILD MARKER: NB-195 (Overtime: category picker stays narrow and wraps) -->
+<!-- BUILD MARKER: NB-196 (Overtime: changing the category shows straight away while it saves) -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>TEST · Timesheet App</title>
@@ -700,6 +700,13 @@ label.ppm-label-missing { color: #b42318; }
 .ot-cat-pick { position: relative; display: block; width: 128px; padding: 4px 20px 4px 8px; border: 0.5px solid var(--color-border-secondary); border-radius: var(--border-radius-md); background: var(--color-background-primary); font-size: 12px; line-height: 1.3; cursor: pointer; box-sizing: border-box; margin: 0; }
 .ot-cat-pick::after { content: '▾'; position: absolute; right: 7px; top: 50%; transform: translateY(-50%); font-size: 11px; color: var(--color-text-secondary); }
 .ot-cat-pick select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; margin: 0; }
+.ot-cat-pick span { transition: color .2s; }
+.ot-cat-pick.saving { border-color: var(--color-border-info, #93c5fd); background: var(--color-background-secondary); }
+.ot-cat-pick.saving::after { content: ''; width: 9px; height: 9px; border: 1.5px solid var(--color-text-secondary); border-top-color: transparent; border-radius: 50%; animation: otcspin .7s linear infinite; transform: none; top: calc(50% - 6px); }
+.ot-cat-pick.saving span::after { content: 'Saving…'; display: block; font-size: 10px; color: var(--color-text-secondary); font-style: italic; }
+.ot-cat-pick.saved { border-color: #86c79b; background: #f0faf3; transition: background .4s, border-color .4s; }
+.ot-cat-pick.saved::after { content: '✓'; color: #166534; }
+@keyframes otcspin { to { transform: rotate(360deg); } }
 .ot-cat-pick:focus-within { outline: 2px solid var(--color-border-info, #93c5fd); }
 .badge-amended-sm.ot-cat-tag { margin-left: 0; font-size: 9px; white-space: normal; line-height: 1.25; max-width: 100%; box-sizing: border-box; display: inline-block; }
 .ppm-tag.ppm-mini { font-size: 9px; font-weight: 600; padding: 1px 5px; border-radius: 6px; white-space: normal; line-height: 1.25; max-width: 100%; text-align: left; box-sizing: border-box; display: inline-block; }
@@ -6441,6 +6448,7 @@ function otCategoryFor(worker, date, startTime, property, jobId) {
   return 'Overtime';
 }
 function otCategory(o) {
+  if (typeof otCatPending !== 'undefined' && otCatPending[o.id]) return otCatPending[o.id];
   if (o.category === 'Outside London') return 'Outside London Overtime';
   if (OT_CATEGORIES.includes(o.category)) return o.category;
   return otCategoryFor(o.worker, o.date, String(o.timeRange || '').split(/\s*[–-]\s*/)[0], o.property, o.jobId);
@@ -6682,26 +6690,41 @@ async function toggleOTSegmentLock(id, segIdx, lock) {
   await saveOTSegmentsToBackend(o, segments);
 }
 
+// The new category shows at once with "Saving…"; a background refresh can't flip it back
+// while the server catches up, and it only reverts if the save fails.
+const otCatPending = {};
 async function setOTCategoryUI(id, sel) {
   const o = overtimeRequests.find(r => r.id === id);
   if (!o) return;
   const before = otCategory(o), category = sel.value;
   if (category === before) return;
+  const box = sel.closest('.ot-cat-pick');
+  otCatPending[id] = category;
+  if (box) { box.querySelector('span').textContent = category; box.classList.remove('saved'); box.classList.add('saving'); }
   sel.disabled = true;
+  const reshape = OT_ALLOWANCE_TYPES.includes(category) !== OT_ALLOWANCE_TYPES.includes(before);
   try {
     const res = await api('setOTCategory', { id, category, performedBy: officeUserName() });
     if (!res || res.error || !res.category) throw new Error((res && res.error) || 'The Apps Script is still running the previous version — publish a new deployment version.');
-    o.category = res.category;
-    if (OT_ALLOWANCE_TYPES.includes(category) !== OT_ALLOWANCE_TYPES.includes(before)) {
-      const segs = OT_ALLOWANCE_TYPES.includes(category) ? allowanceSegments(o.date) : null;
-      o.rateSegments = segs ? JSON.stringify(segs) : '';
-      if (segs) await api('saveOTRate', { id, rateSegments: o.rateSegments, performedBy: officeUserName() });
+    const cur = overtimeRequests.find(r => r.id === id) || o;
+    cur.category = res.category;
+    if (reshape) {
+      const segs = OT_ALLOWANCE_TYPES.includes(category) ? allowanceSegments(cur.date) : null;
+      cur.rateSegments = segs ? JSON.stringify(segs) : '';
+      if (segs) await api('saveOTRate', { id, rateSegments: cur.rateSegments, performedBy: officeUserName() });
     }
     localStorage.setItem('overtimeRequests', JSON.stringify(overtimeRequests));
+    delete otCatPending[id];
+    const live = document.querySelector(`.ot-cat-pick select[onchange*="'${id}'"]`);
+    if (reshape || !live) { renderOvertimeTab(); return; }
+    const b = live.closest('.ot-cat-pick');
+    live.disabled = false;
+    b.classList.remove('saving'); b.classList.add('saved');
+    setTimeout(() => b.classList.remove('saved'), 1600);
   } catch (err) {
-    alert('Could not change the category: ' + (err.message || err));
-  } finally {
+    delete otCatPending[id];
     renderOvertimeTab();
+    alert('Could not change the category: ' + (err.message || err));
   }
 }
 
@@ -6763,7 +6786,7 @@ function renderOvertimeTab() {
       <td rowspan="${rowspan}" style="padding:6px 10px;font-size:12px;color:var(--color-text-secondary);vertical-align:top;">${propLabel(property, 35)}</td>
       <td rowspan="${rowspan}" style="padding:6px 10px;font-size:12px;color:var(--color-text-secondary);vertical-align:top;">${desc}</td>
       <td rowspan="${rowspan}" style="padding:6px 10px;font-size:12px;font-weight:500;text-align:center;vertical-align:top;">${o.hours}h</td>
-      <td rowspan="${rowspan}" style="padding:6px 10px;font-size:12px;vertical-align:top;">${isDeclined ? escWO(otCategory(o)) : `<label class="ot-cat-pick"><span>${escWO(otCategory(o))}</span><select onchange="setOTCategoryUI('${o.id}', this)">${OT_CATEGORIES.map(c => `<option value="${c}" ${c === otCategory(o) ? 'selected' : ''}>${c}</option>`).join('')}</select></label>`}</td>`;
+      <td rowspan="${rowspan}" style="padding:6px 10px;font-size:12px;vertical-align:top;">${isDeclined ? escWO(otCategory(o)) : `<label class="ot-cat-pick${otCatPending[o.id] ? ' saving' : ''}"><span>${escWO(otCategory(o))}</span><select onchange="setOTCategoryUI('${o.id}', this)"${otCatPending[o.id] ? ' disabled' : ''}>${OT_CATEGORIES.map(c => `<option value="${c}" ${c === otCategory(o) ? 'selected' : ''}>${c}</option>`).join('')}</select></label>`}</td>`;
 
     const submittedCell = `<td rowspan="${rowspan}" style="padding:6px 10px;font-size:11px;color:var(--color-text-secondary);vertical-align:top;">${o.submittedAt ? new Date(o.submittedAt).toLocaleString('en-GB',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}) : ''}</td>`;
 
