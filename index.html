@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- BUILD MARKER: NB-187 (Weekend cover: occupied properties, shown to the cover worker) -->
+<!-- BUILD MARKER: NB-188 (Weekend cover: adding occupied properties quickly no longer drops any) -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>TEST · Timesheet App</title>
@@ -8316,7 +8316,11 @@ let wcYear = null;
 let weekendReminderDate = '';
 
 function setWeekendCoverFromData(data) {
-  if (Array.isArray(data.weekendCover)) weekendCover = data.weekendCover.map(wcNormalise);
+  if (!Array.isArray(data.weekendCover)) return;
+  const mine = {};
+  weekendCover.forEach(x => { if (typeof wcOccSaving !== 'undefined' && wcOccSaving[x.weekStart] && wcOccSaving[x.weekStart].busy) mine[x.weekStart] = x.occupied; });
+  weekendCover = data.weekendCover.map(wcNormalise);
+  Object.keys(mine).forEach(ws => { const x = weekendCover.find(w => w.weekStart === ws); if (x) x.occupied = mine[ws]; });
 }
 
 function wcNormalise(x) {
@@ -8474,23 +8478,33 @@ function wcOccRemove(ws, name) {
   const rec = wcFor(ws);
   saveWeekendOccupied(ws, (rec ? rec.occupied || [] : []).filter(p => p !== name));
 }
+// One save at a time per weekend, always sending the latest list, so quick adds can't
+// overwrite each other or arrive at the server out of order.
+const wcOccSaving = {};
 async function saveWeekendOccupied(ws, list) {
   if (!navigator.onLine || !SCRIPT_URL) { alert('You need to be online to change the occupied properties'); return; }
   let rec = wcFor(ws);
   if (!rec) { rec = wcNormalise({ weekStart: ws, worker: '', split: false, occupied: [] }); weekendCover.push(rec); }
-  const before = rec.occupied.slice();
-  rec.occupied = list;
+  const st = wcOccSaving[ws] || (wcOccSaving[ws] = { busy: false, saved: rec.occupied.slice() });
+  rec.occupied = list.slice();
   renderWeekendCover();
-  const refocus = () => { const i = document.querySelector(`tr[data-week="${ws}"] .wc-occ-input`); if (i) i.focus(); };
-  refocus();
+  const i = document.querySelector(`tr[data-week="${ws}"] .wc-occ-input`); if (i) i.focus();
+  if (st.busy) return;
+  st.busy = true;
   try {
-    const res = await api('setWeekendOccupied', { weekStart: ws, properties: list, performedBy: officeUserName() });
-    if (!res || !Array.isArray(res.occupied)) throw new Error((res && res.error) || 'The Apps Script is still running the previous version — publish a new deployment version and try again.');
-    rec.occupied = res.occupied;
+    for (;;) {
+      const send = rec.occupied.slice();
+      const res = await api('setWeekendOccupied', { weekStart: ws, properties: send, performedBy: officeUserName() });
+      if (!res || !Array.isArray(res.occupied)) throw new Error((res && res.error) || 'The Apps Script is still running the previous version — publish a new deployment version and try again.');
+      st.saved = res.occupied.slice();
+      if (rec.occupied.join('|') === send.join('|')) break;
+    }
   } catch (err) {
-    rec.occupied = before;
+    rec.occupied = st.saved.slice();
     renderWeekendCover();
     alert('Could not save the occupied properties: ' + (err.message || err));
+  } finally {
+    st.busy = false;
   }
 }
 
