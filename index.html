@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- BUILD MARKER: NB-189 (Forms: saves for one form go in order; slow loads cannot show the wrong form) -->
+<!-- BUILD MARKER: NB-190 (Overtime: categories, outside London, AFH and AFH Standby allowances) -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>TEST · Timesheet App</title>
@@ -1440,9 +1440,14 @@ body.ss-lifting { padding-bottom: 75vh; }
               <input type="text" id="rj-description" placeholder="e.g. Property Check">
             </div>
             <div id="rj-default-prop" class="rj-prop-wrap" data-label="Default location" data-optional="1" style="margin:12px 0 0;"></div>
-            <div style="margin-top:12px;max-width:320px;">
-              <label style="margin-top:0;">Form to fill in</label>
-              <select id="rj-ppm"></select>
+            <div class="grid2" style="margin-top:12px;max-width:660px;">
+              <div><label style="margin-top:0;">Form to fill in</label><select id="rj-ppm"></select></div>
+              <div><label style="margin-top:0;">Pay type</label>
+                <select id="rj-pay">
+                  <option value="">Normal hours</option>
+                  <option value="AFH">AFH allowance (always overtime)</option>
+                  <option value="AFH Standby">AFH Standby allowance (always overtime)</option>
+                </select></div>
             </div>
             <div style="margin-top:12px;">
               <label style="margin-top:0;">Cost code <span style="color:var(--color-text-error)">*</span></label>
@@ -3974,6 +3979,7 @@ async function exportPPMPdf() {
 }
 function fillJobDetails() {
   const id = document.getElementById('job-select').value;
+  allowanceUI(id, 'entry-hours', 'ppm-form', 'entry-comments-label');
   const detail = document.getElementById('job-detail');
   if (!id) { detail.style.display = 'none'; rjPropHide('rj-prop-worker'); jobFormNote(''); return; }
   const job = jobs.find(j => j.id === id) || recurringJobs.find(j => j.id === id) || absenceTypes.find(a => a.id === id);
@@ -3985,6 +3991,24 @@ function fillJobDetails() {
   rjPropCheck('worker');
   jobFormNote(id);
   if (ppmRequired(id)) document.getElementById('entry-comments-label').textContent = 'Comments (optional)';
+  allowanceUI(id, 'entry-hours', 'ppm-form', 'entry-comments-label');
+}
+// AFH jobs: hours fixed at 3, a note on how they are paid, comments optional.
+function allowanceUI(jobId, hoursId, noteId, labelId) {
+  const hrs = document.getElementById(hoursId);
+  const pay = jobPayType(jobId);
+  if (hrs) {
+    if (pay) { hrs.value = '3'; hrs.disabled = true; }
+    else if (hrs.disabled) { hrs.disabled = false; hrs.value = ''; }
+  }
+  if (!pay) return;
+  const note = document.getElementById(noteId);
+  if (note) {
+    note.innerHTML = `<div class="jobform-note"><b>${escWO(pay)}</b> is always overtime: 3 hours per night away. Mon–Fri 3h at 1.5x · Sat 1h at 1.5x + 2h at 2.0x · Sun and bank holidays 3h at 2.0x. Pick the property outside London you stayed at.</div>`;
+    note.style.display = '';
+  }
+  const lab = document.getElementById(labelId);
+  if (lab) lab.textContent = 'Comments (optional)';
 }
 
 function updateHoursPlaceholder() {
@@ -3992,9 +4016,7 @@ function updateHoursPlaceholder() {
   const input = document.getElementById('entry-hours');
   if (!dateEl || !input || !currentWorker) return;
   const norm = normaliseDate(dateEl.value || localDateStr(new Date()));
-  const logged = entries
-    .filter(e => e.worker === currentWorker && normaliseDate(e.date) === norm)
-    .reduce((sum, e) => sum + parseFloat(e.hours || 0), 0);
+  const logged = normalHoursLogged(currentWorker, norm);
   const remaining = Math.max(0, workerDailyHours(currentWorker) - logged);
   input.placeholder = remaining > 0 ? remaining + 'h remaining' : 'Day complete';
 }
@@ -4126,6 +4148,7 @@ async function confirmOvertime() {
     reviewedBy: '',
     performedBy: entry.performedBy || entry.worker
   };
+  otRequest.category = otCategoryFor(otRequest.worker, otRequest.date, start, otRequest.property, otRequest.jobId);
 
   if (btn) { btn.disabled = true; btn.textContent = 'Submitting…'; }
   isSubmittingOvertime = true;
@@ -4187,6 +4210,8 @@ async function submitEntry() {
     return;
   }
 
+  if (jobPayType(jobId)) { await submitAllowance(currentWorker, jobId, date, comments, 'rj-prop-worker', null); return; }
+
   const norm = normaliseDate(date);
   const dayOfWeek = new Date(date + 'T12:00:00').getDay();
   const isWeekend = dayOfWeek === 0 || dayOfWeek === 6;
@@ -4237,6 +4262,54 @@ async function submitEntry() {
   } finally {
     if (btn) { btn.disabled = false; btn.textContent = 'Save entry'; }
     isSubmittingEntry = false;
+  }
+}
+
+// AFH and AFH Standby: always overtime, a fixed 3 hours split by day, claimed for an
+// outside-London property. Goes straight to the office as an overtime request.
+let isSubmittingAllowance = false;
+async function submitAllowance(worker, jobId, date, comments, propCid, officeBy) {
+  if (isSubmittingAllowance) return;
+  const pay = jobPayType(jobId);
+  const property = rjPropGetValue(propCid);
+  if (!property) { alert('Please select the property you stayed at.'); return; }
+  if (!isOutsideLondon(property)) { alert(pay + ' can only be claimed for a property outside London.'); return; }
+  const ds = normaliseDate(date);
+  const sub = getWeekSubmission(worker, getWeekCommencing(ds));
+  if (!officeBy && sub && (sub.status === 'pending' || sub.status === 'approved')) { alert('This week has been submitted for approval and is locked. Contact the office if changes are needed.'); return; }
+  const dupe = overtimeRequests.find(o => o.worker === worker && normaliseDate(o.date) === ds && o.status !== 'declined' && otCategory(o) === pay);
+  if (dupe) { alert(pay + ' has already been claimed for ' + fmtUKDate(ds) + (dupe.status === 'approved' ? ' and approved.' : ' and is waiting for the office.')); return; }
+  const segs = allowanceSegments(ds);
+  if (!confirm(pay + ' for ' + fmtUKDate(ds) + ' at ' + property + ':\n\n' + segs.map(x => x.hours + 'h at ' + x.rate + 'x').join(' + ') + '\n\nThis is sent to the office as overtime.')) return;
+  const job = recurringJobs.find(j => j.id === jobId);
+  const req = {
+    id: 'ot_' + uid(), entryId: '', worker, date: ds, jobId, property,
+    description: job ? (job.description || '') : pay,
+    hours: 3, timeRange: '', workerComment: comments || '', status: 'pending',
+    submittedAt: new Date().toISOString(), reviewedAt: '', reviewedBy: '',
+    category: pay, rateSegments: JSON.stringify(segs), performedBy: officeBy || worker
+  };
+  isSubmittingAllowance = true;
+  try {
+    overtimeRequests.push(req);
+    trackRecentOvertime(req);
+    localStorage.setItem('overtimeRequests', JSON.stringify(overtimeRequests));
+    if (officeBy) {
+      document.getElementById('oae-comments').value = '';
+    } else {
+      document.getElementById('job-select').value = '';
+      if (typeof ssSyncLabel === 'function') ssSyncLabel('job-select');
+      fillJobDetails();
+      document.getElementById('entry-hours').value = '';
+      document.getElementById('entry-comments').value = '';
+    }
+    renderEntriesByDate();
+    renderOfficeEntries();
+    const { synced } = await queueOrSend('saveOvertimeRequest', { request: req });
+    if (synced) { showToast('toast-worker'); setSyncStatus('worker', 'synced', pay + ' sent to the office'); }
+    else { showToast('toast-error'); showQueueStatus(); }
+  } finally {
+    isSubmittingAllowance = false;
   }
 }
 
@@ -4479,6 +4552,7 @@ function renderWeek(wc) {
         <td style="padding:5px 10px;border-right:0.5px solid var(--color-border-tertiary);${otIdx === 0 ? '' : 'border-left:0.5px solid var(--color-border-tertiary);'}font-size:12px;vertical-align:middle;width:90px;overflow:hidden;">
           <div style="font-weight:600;">${o.jobId}</div>
           <span class="badge-amended-sm" style="${statusStyle}">${statusLabel}</span>
+          ${otCategoryTag(o)}
           ${o.status !== 'declined' ? formTagWorker(o) : ''}
         </td>
         <td style="padding:5px 10px;border-right:0.5px solid var(--color-border-tertiary);font-size:12px;color:var(--color-text-secondary);vertical-align:middle;width:180px;${ND ? '' : 'white-space:nowrap;'}overflow:hidden;text-overflow:ellipsis;">${ND ? `<div class="ent-prop">${propLabel(o.property, 35)}</div><div class="ent-desc">${o.description || ''}</div>` : propLabel(o.property, 35)}</td>
@@ -4589,6 +4663,7 @@ function renderWeek(wc) {
         <td style="padding:5px 10px;border-right:0.5px solid var(--color-border-tertiary);font-size:12px;vertical-align:middle;width:90px;overflow:hidden;">
           <div style="font-weight:600;">${o.jobId}</div>
           <span class="badge-amended-sm" style="${statusStyle}">${statusLabel}</span>
+          ${otCategoryTag(o)}
           ${o.status !== 'declined' ? formTagWorker(o) : ''}
         </td>
         <td style="padding:5px 10px;border-right:0.5px solid var(--color-border-tertiary);font-size:12px;color:var(--color-text-secondary);vertical-align:middle;width:180px;${ND ? '' : 'white-space:nowrap;'}overflow:hidden;text-overflow:ellipsis;">${ND ? `<div class="ent-prop">${propLabel(o.property, 35)}</div><div class="ent-desc">${o.description || ''}</div>` : propLabel(o.property, 35)}</td>
@@ -5876,6 +5951,7 @@ function renderRecurringJobsList() {
     const codes = [];
     if (j.costCode) codes.push(`<span>Cost Code:</span> <strong>${escWO(j.costCode + (codeDesc(woCostCodes, j.costCode) ? ' – ' + codeDesc(woCostCodes, j.costCode) : ''))}</strong>`);
     if (j.defaultProperty) codes.push(`<span>Default location:</span> <strong>${escWO(propLabel(j.defaultProperty, 60))}</strong>`);
+    if (jobPayType(j.id)) codes.push(`<span>Pay:</span> <strong>${escWO(jobPayType(j.id))} (always overtime)</strong>`);
     if (jobFormType(j.id)) codes.push(`<span>Form:</span> <strong>${escWO(jobFormType(j.id))}</strong>`);
     return `
     <div class="entry-row" id="rj-row-${escWO(j.id)}"${active ? '' : ' style="opacity:0.6;"'}>
@@ -5971,6 +6047,7 @@ function editRecurring(id) {
   ssRefresh('rj-costcode');
   rjPropSetValue('rj-default-prop', j.defaultProperty || '');
   rjFormSelect(jobFormType(j.id));
+  document.getElementById('rj-pay').value = jobPayType(j.id);
   document.getElementById('rj-form-title').textContent = 'Edit recurring job';
   document.getElementById('rj-next-id').textContent = j.id;
   document.getElementById('rj-save-btn').textContent = 'Save changes';
@@ -5994,6 +6071,7 @@ function cancelEditRecurring() {
   ssRefresh('rj-costcode');
   rjPropSetValue('rj-default-prop', '');
   rjFormSelect('');
+  document.getElementById('rj-pay').value = '';
   document.getElementById('rj-form-title').textContent = 'New recurring job';
   document.getElementById('rj-save-btn').textContent = 'Add recurring job';
   document.getElementById('rj-cancel-btn').style.display = 'none';
@@ -6012,6 +6090,7 @@ async function addRecurringJob() {
   const costCode = document.getElementById('rj-costcode').value;
   const defaultProperty = rjPropGetValue('rj-default-prop');
   const ppmForm = document.getElementById('rj-ppm').value;
+  const payType = document.getElementById('rj-pay').value;
   if (!description) { alert('Please enter a description'); return; }
   if (!costCode) { alert('Please select a cost code'); return; }
   const dupe = recurringJobs.find(j => j.id !== editingRecurringId && String(j.description || '').trim().toLowerCase() === description.toLowerCase());
@@ -6023,7 +6102,7 @@ async function addRecurringJob() {
     const id = editingRecurringId;
     const cancelBtn = document.getElementById('rj-cancel-btn');
     cancelBtn.disabled = true;
-    const ok = await sendRecurringUpdate(id, { description, costCode, defaultProperty, ppmForm }, id + ' updated', btn, 'Saving…');
+    const ok = await sendRecurringUpdate(id, { description, costCode, defaultProperty, ppmForm, payType }, id + ' updated', btn, 'Saving…');
     cancelBtn.disabled = false;
     if (ok) cancelEditRecurring();
     return;
@@ -6033,9 +6112,9 @@ async function addRecurringJob() {
   btn.disabled = true;
   btn.textContent = 'Creating…';
   try {
-    const res = await api('saveRecurringJob', { job: { description, costCode, defaultProperty, ppmForm, assignedTo: '' }, performedBy: officeUserName() });
+    const res = await api('saveRecurringJob', { job: { description, costCode, defaultProperty, ppmForm, payType, assignedTo: '' }, performedBy: officeUserName() });
     if (!res || !/^C?RWO\d+$/i.test(String(res.id || ''))) throw new Error(RJ_OLD_SCRIPT_MSG);
-    const created = { id: res.id, property: '', description, costCode, defaultProperty, ppmForm, active: true, assignedTo: '' };
+    const created = { id: res.id, property: '', description, costCode, defaultProperty, ppmForm, payType, active: true, assignedTo: '' };
     recurringJobs.push(created);
     noteRecurringSaved(res.id, created);
     if (currentWorker && !previewWorker) refreshWorkerJobList();
@@ -6219,6 +6298,7 @@ async function submitOfficeEntry() {
   const date     = document.getElementById('oae-date').value;
   const hours    = parseFloat(document.getElementById('oae-hours').value);
   const comments = document.getElementById('oae-comments').value;
+  if (worker && jobId && date && jobPayType(jobId)) { await submitAllowance(worker, jobId, date, comments, 'rj-prop-oae', officeUserName()); return; }
   if (!worker || !jobId || !date || isNaN(hours)) { alert('Please fill in all required fields.'); return; }
   const dayOfWeek_oe = new Date(date + 'T12:00:00').getDay();
   const isWeekend_oe = dayOfWeek_oe === 0 || dayOfWeek_oe === 6;
@@ -6332,6 +6412,48 @@ const OFFICE_CLOSURE_STATUSES = ['Festive Closure'];
 const STANDBY_START_MIN = 17 * 60;   // Friday close of business
 const STANDBY_END_MIN = 7 * 60;      // Monday (or first working day after a bank holiday)
 
+// ── Overtime categories ─────────────────────────────────────────
+// AFH / AFH Standby: recurring jobs set up as an allowance, always overtime.
+// Weekend Cover: the worker's cover weekend (Fri 17:00 – Mon 07:00).
+// Outside London: a property tagged with anything other than LONDON.
+const OT_CATEGORIES = ['Overtime', 'Weekend Cover', 'Outside London', 'AFH', 'AFH Standby'];
+const OT_ALLOWANCE_TYPES = ['AFH', 'AFH Standby'];
+function propRegion(name) {
+  const p = locationsAll.find(x => x.name === name);
+  return p && p.region ? p.region : 'LONDON';
+}
+function isOutsideLondon(name) { return !!name && propRegion(name) !== 'LONDON'; }
+function jobPayType(jobId) {
+  const j = recurringJobs.find(x => x.id === jobId);
+  return j && OT_ALLOWANCE_TYPES.includes(j.payType) ? j.payType : '';
+}
+function otCategoryFor(worker, date, startTime, property, jobId) {
+  const pay = jobPayType(jobId);
+  if (pay) return pay;
+  const ds = normaliseDate(date);
+  if (otIsStandby(worker, ds, otTimeToMinutes(startTime || '12:00'))) return 'Weekend Cover';
+  if (isOutsideLondon(property)) return 'Outside London';
+  return 'Overtime';
+}
+function otCategory(o) {
+  if (OT_CATEGORIES.includes(o.category)) return o.category;
+  return otCategoryFor(o.worker, o.date, String(o.timeRange || '').split(/\s*[–-]\s*/)[0], o.property, o.jobId);
+}
+// Policy: Mon–Fri 3h at 1.5x; Sat 1h at 1.5x + 2h at 2.0x; Sun and bank holidays 3h at 2.0x.
+function allowanceSegments(ds) {
+  const dow = new Date(normaliseDate(ds) + 'T12:00:00').getDay();
+  const seg = (hours, rate) => ({ start: '', end: '', hours, rate, approved: false });
+  if (dow === 0 || BANK_HOLIDAYS.includes(normaliseDate(ds))) return [seg(3, '2.0')];
+  if (dow === 6) return [seg(1, '1.5'), seg(2, '2.0')];
+  return [seg(3, '1.5')];
+}
+function otCategoryTag(o) {
+  const c = otCategory(o);
+  if (c === 'Overtime') return '';
+  const col = c === 'Weekend Cover' ? 'background:#e6f7ec;color:#00753a;' : c === 'Outside London' ? 'background:#e8f0fe;color:#1d4ed8;' : 'background:#f3e8ff;color:#6b21a8;';
+  return `<span class="badge-amended-sm" style="${col}">${escWO(c)}</span>`;
+}
+
 function isOfficeClosureDay(ds) {
   return schedule.some(x => x.date === ds && x.type === 'status' && OFFICE_CLOSURE_STATUSES.includes(x.status));
 }
@@ -6378,6 +6500,7 @@ function otIsStandby(worker, dateStr, minute) {
 }
 
 function otSegIsStandby(o, seg) {
+  if (!(seg.start && seg.end)) return false;
   const date = normaliseDate(o.date);
   const reqStart = otTimeToMinutes(((o.timeRange || '').split(/\s*[–-]\s*/)[0] || seg.start).trim() || seg.start);
   let m = otTimeToMinutes(seg.start);
@@ -6399,6 +6522,7 @@ function otMinutesToTime(m) {
   return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
 }
 function otSegDuration(seg) {
+  if (!(seg.start && seg.end) && seg.hours != null && seg.hours !== '') return parseFloat(seg.hours) || 0;
   let s = otTimeToMinutes(seg.start), e = otTimeToMinutes(seg.end);
   if (e <= s) e += 1440; // crosses midnight
   return (e - s) / 60;
@@ -6410,6 +6534,7 @@ function getOTSegments(o) {
       if (Array.isArray(parsed) && parsed.length) return parsed;
     } catch (e) { /* fall through to auto-split */ }
   }
+  if (OT_ALLOWANCE_TYPES.includes(otCategory(o))) return allowanceSegments(o.date);
   const parts = (o.timeRange || '').split(/\s*[–-]\s*/);
   const start = parts[0] ? parts[0].trim() : '';
   const end = parts[1] ? parts[1].trim() : '';
@@ -6561,6 +6686,29 @@ async function toggleOTSegmentLock(id, segIdx, lock) {
   await saveOTSegmentsToBackend(o, segments);
 }
 
+async function setOTCategoryUI(id, sel) {
+  const o = overtimeRequests.find(r => r.id === id);
+  if (!o) return;
+  const before = otCategory(o), category = sel.value;
+  if (category === before) return;
+  sel.disabled = true;
+  try {
+    const res = await api('setOTCategory', { id, category, performedBy: officeUserName() });
+    if (!res || res.error || !res.category) throw new Error((res && res.error) || 'The Apps Script is still running the previous version — publish a new deployment version.');
+    o.category = res.category;
+    if (OT_ALLOWANCE_TYPES.includes(category) !== OT_ALLOWANCE_TYPES.includes(before)) {
+      const segs = OT_ALLOWANCE_TYPES.includes(category) ? allowanceSegments(o.date) : null;
+      o.rateSegments = segs ? JSON.stringify(segs) : '';
+      if (segs) await api('saveOTRate', { id, rateSegments: o.rateSegments, performedBy: officeUserName() });
+    }
+    localStorage.setItem('overtimeRequests', JSON.stringify(overtimeRequests));
+  } catch (err) {
+    alert('Could not change the category: ' + (err.message || err));
+  } finally {
+    renderOvertimeTab();
+  }
+}
+
 async function saveOTSegmentsToBackend(o, segments) {
   o.rateSegments = JSON.stringify(segments);
   localStorage.setItem('overtimeRequests', JSON.stringify(overtimeRequests));
@@ -6618,7 +6766,8 @@ function renderOvertimeTab() {
       <td rowspan="${rowspan}" style="padding:6px 10px;font-size:12px;font-weight:600;vertical-align:top;">${o.jobId}<div style="font-weight:400;max-width:110px;">${ppmChip(o, true)}</div></td>
       <td rowspan="${rowspan}" style="padding:6px 10px;font-size:12px;color:var(--color-text-secondary);vertical-align:top;">${propLabel(property, 35)}</td>
       <td rowspan="${rowspan}" style="padding:6px 10px;font-size:12px;color:var(--color-text-secondary);vertical-align:top;">${desc}</td>
-      <td rowspan="${rowspan}" style="padding:6px 10px;font-size:12px;font-weight:500;text-align:center;vertical-align:top;">${o.hours}h</td>`;
+      <td rowspan="${rowspan}" style="padding:6px 10px;font-size:12px;font-weight:500;text-align:center;vertical-align:top;">${o.hours}h</td>
+      <td rowspan="${rowspan}" style="padding:6px 10px;font-size:12px;vertical-align:top;">${isDeclined ? escWO(otCategory(o)) : `<select onchange="setOTCategoryUI('${o.id}', this)" style="font-size:12px;padding:2px 4px;max-width:130px;">${OT_CATEGORIES.map(c => `<option value="${c}" ${c === otCategory(o) ? 'selected' : ''}>${c}</option>`).join('')}</select>`}</td>`;
 
     const submittedCell = `<td rowspan="${rowspan}" style="padding:6px 10px;font-size:11px;color:var(--color-text-secondary);vertical-align:top;">${o.submittedAt ? new Date(o.submittedAt).toLocaleString('en-GB',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}) : ''}</td>`;
 
@@ -6669,7 +6818,7 @@ function renderOvertimeTab() {
             : `<button class="btn btn-sm" style="font-size:11px;" onclick="toggleOTSegmentLock('${o.id}', ${segIdx}, true)">Yes</button>`}
         </td>
         <td style="padding:6px 10px;font-size:11px;white-space:nowrap;vertical-align:top;">
-          ${isSplitting ? `
+          ${!(seg.start && seg.end) ? '' : isSplitting ? `
             <div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;">
               <span style="color:var(--color-text-secondary);">from</span>
               <select id="ot-split-a-${o.id}-${segIdx}" style="font-size:10px;padding:2px 4px;">${optHtml(otMinutesToTime(splitOpts[defStartIdx]))}</select>
@@ -6686,7 +6835,7 @@ function renderOvertimeTab() {
 
       return `<tr style="${!isFirst ? 'border-top:0.5px dashed var(--color-border-tertiary);' : ''}${isLast ? 'border-bottom:1px solid var(--color-border-secondary);' : ''}">
         ${isFirst ? sharedCells : ''}
-        <td style="padding:6px 10px;font-size:12px;font-style:italic;vertical-align:top;">${seg.start && seg.end ? seg.start + ' – ' + seg.end : '—'} <span style="color:var(--color-text-secondary);font-style:normal;">(${durLabel}h)</span></td>
+        <td style="padding:6px 10px;font-size:12px;font-style:italic;vertical-align:top;">${seg.start && seg.end ? seg.start + ' – ' + seg.end : (OT_ALLOWANCE_TYPES.includes(otCategory(o)) ? 'Allowance' : '—')} <span style="color:var(--color-text-secondary);font-style:normal;">(${durLabel}h)</span></td>
         ${rateCells}
         ${isFirst ? submittedCell : ''}
         ${isFirst ? actionCell : ''}
@@ -6706,6 +6855,7 @@ function renderOvertimeTab() {
         <th style="padding:6px 10px;font-size:11px;text-align:left;">Property</th>
         <th style="padding:6px 10px;font-size:11px;text-align:left;">Description</th>
         <th style="padding:6px 10px;font-size:11px;text-align:center;">Hrs</th>
+        <th style="padding:6px 10px;font-size:11px;text-align:left;">Category</th>
         <th style="padding:6px 10px;font-size:11px;text-align:left;">Time Range</th>
         <th style="padding:6px 10px;font-size:11px;text-align:left;">Rate</th><th style="padding:6px 10px;font-size:11px;text-align:center;">Approved Rate</th><th style="padding:6px 10px;font-size:11px;text-align:left;">Adjust</th>
         <th style="padding:6px 10px;font-size:11px;text-align:left;">Submitted</th>
@@ -7306,7 +7456,8 @@ async function exportOvertimeXLSX() {
     { width: 8 },  { width: 16 }, { width: 10 }, { width: 10 }, { width: 10 }, { width: 20 }, { width: 16 }, { width: 20 }, { width: 30 }
   ];
 
-  const headerRow = sheet.addRow(['Worker', 'Date', 'W/O Number', 'Property', 'Description', 'Hours', 'Time Range', 'Time 1', 'Time 2', 'Status', 'Submitted', 'Reviewed By', 'Reviewed At', 'Comment']);
+  sheet.columns = sheet.columns.concat([{ width: 16 }]);
+  const headerRow = sheet.addRow(['Worker', 'Date', 'W/O Number', 'Property', 'Description', 'Hours', 'Time Range', 'Time 1', 'Time 2', 'Status', 'Submitted', 'Reviewed By', 'Reviewed At', 'Comment', 'Category']);
   headerRow.height = 20;
   headerRow.eachCell({ includeEmpty: true }, cell => {
     cell.font = HEADER_FONT;
@@ -7332,7 +7483,7 @@ async function exportOvertimeXLSX() {
     const row = sheet.addRow([
       o.worker, normaliseDate(o.date), o.jobId, property, description,
       parseFloat(o.hours) || 0, o.timeRange || '', time1, time2, o.status,
-      submittedFmt, o.reviewedBy || '', reviewedFmt, comment
+      submittedFmt, o.reviewedBy || '', reviewedFmt, comment, otCategory(o)
     ]);
     const rowFill = o.status === 'approved' ? APPROVED_FILL : o.status === 'declined' ? DECLINED_FILL : null;
     row.eachCell({ includeEmpty: true }, cell => {
@@ -7390,7 +7541,7 @@ async function exportOvertimeRateReport() {
     { width: 16 }, { width: 12 }, { width: 14 }, { width: 35 },
     { width: 8 }, { width: 16 }, { width: 12 }, { width: 14 }, { width: 16 }, { width: 20 }, { width: 16 }, { width: 20 }
   ];
-  const headerRow = sheet.addRow(['Worker', 'Date', 'W/O', 'Description', 'Hours', 'Time Range', 'Rate', 'Pay Column', 'Request Approved (Y/N)', 'Request Approved By', 'Rate Approved (Y/N)', 'Rate Approved By']);
+  const headerRow = sheet.addRow(['Worker', 'Date', 'W/O', 'Description', 'Hours', 'Time Range', 'Rate', 'Category', 'Request Approved (Y/N)', 'Request Approved By', 'Rate Approved (Y/N)', 'Rate Approved By']);
   headerRow.height = 20;
   headerRow.eachCell({ includeEmpty: true }, cell => {
     cell.font = HEADER_FONT;
@@ -7410,17 +7561,17 @@ async function exportOvertimeRateReport() {
 
     for (const seg of segments) {
       if (seg.declined) {
-        const row = sheet.addRow([o.worker, normaliseDate(o.date), o.jobId, description, parseFloat(o.hours) || 0, o.timeRange || '', '—', '—', 'N', o.reviewedBy || '', '—', '—']);
+        const row = sheet.addRow([o.worker, normaliseDate(o.date), o.jobId, description, parseFloat(o.hours) || 0, o.timeRange || '', '—', otCategory(o), 'N', o.reviewedBy || '', '—', '—']);
         row.eachCell({ includeEmpty: true }, cell => { cell.border = THIN_BORDER; });
         continue;
       }
       const hours = Math.round(otSegDuration(seg) * 100) / 100;
-      const standby = otSegIsStandby(o, seg);
-      const rate = rateLabel(seg) + (standby ? ' UK Standby' : '');
+      const category = otCategory(o);
+      const rate = category + '|' + rateLabel(seg);
       const rateApproved = seg.approved === true || seg.approved === 'TRUE';
       const row = sheet.addRow([
         o.worker, normaliseDate(o.date), o.jobId, description,
-        hours, `${seg.start} – ${seg.end}`, rateLabel(seg), standby ? 'UK Standby' : 'Overtime',
+        hours, seg.start && seg.end ? `${seg.start} – ${seg.end}` : 'Allowance', rateLabel(seg), category,
         isApproved ? 'Y' : 'N', o.reviewedBy || '',
         rateApproved ? 'Y' : 'N', seg.approvedBy || ''
       ]);
@@ -7435,8 +7586,8 @@ async function exportOvertimeRateReport() {
 
   // Sheet 2 — totals by worker + rate (approved OT only)
   const totalsSheet = workbook.addWorksheet('Totals by Rate');
-  totalsSheet.columns = [{ width: 22 }, { width: 16 }, { width: 14 }];
-  const totalsHeaderRow = totalsSheet.addRow(['Name', 'Rate', 'Total Hours']);
+  totalsSheet.columns = [{ width: 22 }, { width: 16 }, { width: 10 }, { width: 14 }];
+  const totalsHeaderRow = totalsSheet.addRow(['Name', 'Category', 'Rate', 'Total Hours']);
   totalsHeaderRow.height = 20;
   totalsHeaderRow.eachCell({ includeEmpty: true }, cell => {
     cell.font = HEADER_FONT;
@@ -7450,7 +7601,8 @@ async function exportOvertimeRateReport() {
   for (const worker of workerNames) {
     const rateKeys = Object.keys(totals[worker]).sort((a, b) => a.localeCompare(b));
     for (const rate of rateKeys) {
-      const row = totalsSheet.addRow([worker, rate, Math.round(totals[worker][rate] * 100) / 100]);
+      const [cat, rl] = rate.split('|');
+      const row = totalsSheet.addRow([worker, cat, rl, Math.round(totals[worker][rate] * 100) / 100]);
       row.eachCell({ includeEmpty: true }, cell => { cell.border = THIN_BORDER; });
     }
   }
@@ -10401,7 +10553,8 @@ function setPropertiesFromData(list) {
     return {
       name: String(p.name || '').trim(),
       costCentre: String(p.costCentre || p.costCode || '').trim(),
-      active: !(act === false || String(act).toUpperCase() === 'FALSE')
+      active: !(act === false || String(act).toUpperCase() === 'FALSE'),
+      region: String(p.region || '').trim().toUpperCase()
     };
   }).filter(function(p) { return p.name; });
   locationsAll.sort(function(a, b) { return compareLocationNames(a.name, b.name); });
@@ -11117,8 +11270,11 @@ function rjPropDraw(cid, q) {
   if (!dd) return;
   var cur = rjPropGetValue(cid);
   var lq = (q || '').toLowerCase();
-  var list = lq ? rjProperties.filter(function(p) { return p.toLowerCase().indexOf(lq) > -1; }) : rjProperties;
-  if (!list.length) { dd.innerHTML = '<div class="ss-none">No properties found</div>'; return; }
+  var jobSel = document.getElementById(cid === 'rj-prop-worker' ? 'job-select' : cid === 'rj-prop-oae' ? 'oae-job' : '');
+  var outsideOnly = jobSel && jobPayType(jobSel.value);
+  var base = outsideOnly ? rjProperties.filter(isOutsideLondon) : rjProperties;
+  var list = lq ? base.filter(function(p) { return p.toLowerCase().indexOf(lq) > -1; }) : base;
+  if (!list.length) { dd.innerHTML = '<div class="ss-none">' + (outsideOnly ? 'No properties outside London found' : 'No properties found') + '</div>'; return; }
   var h = '';
   list.forEach(function(p) {
     var sel = p === cur ? ' ss-sel' : '';
