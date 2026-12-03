@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- BUILD MARKER: NB-190 (Overtime: categories, outside London, AFH and AFH Standby allowances) -->
+<!-- BUILD MARKER: NB-191 (Overtime: UK Standby tag removed; the category says it) -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>TEST · Timesheet App</title>
@@ -6431,7 +6431,7 @@ function otCategoryFor(worker, date, startTime, property, jobId) {
   const pay = jobPayType(jobId);
   if (pay) return pay;
   const ds = normaliseDate(date);
-  if (otIsStandby(worker, ds, otTimeToMinutes(startTime || '12:00'))) return 'Weekend Cover';
+  if (otInCoverWindow(worker, ds, otTimeToMinutes(startTime || '12:00'))) return 'Weekend Cover';
   if (isOutsideLondon(property)) return 'Outside London';
   return 'Overtime';
 }
@@ -6477,7 +6477,7 @@ function otDateShift(dateStr, days) {
 
 // True when the worker is on the weekend cover rota for this weekend and the
 // moment falls between Friday 17:00 and 07:00 on the next working day.
-function otIsStandby(worker, dateStr, minute) {
+function otInCoverWindow(worker, dateStr, minute) {
   if (!worker || !weekendCover.length) return false;
   const d = new Date(dateStr + 'T12:00:00');
   const dow = d.getDay();
@@ -6498,16 +6498,6 @@ function otIsStandby(worker, dateStr, minute) {
   const sunStart = otDateShift(fri, 2) + ' 00:00';
   return key < sunStart ? rec.satWorker === who : rec.sunWorker === who;
 }
-
-function otSegIsStandby(o, seg) {
-  if (!(seg.start && seg.end)) return false;
-  const date = normaliseDate(o.date);
-  const reqStart = otTimeToMinutes(((o.timeRange || '').split(/\s*[–-]\s*/)[0] || seg.start).trim() || seg.start);
-  let m = otTimeToMinutes(seg.start);
-  if (m < reqStart) m += 1440;
-  return otIsStandby(o.worker, otDateShift(date, Math.floor(m / 1440)), m % 1440);
-}
-
 
 // ── OT rate segments — a single OT request can span multiple rate bands
 // (e.g. 06:00-08:00 crosses the weekday 2.0x/1.5x boundary at 07:00), so
@@ -6565,7 +6555,7 @@ function autoSplitOTSegments(dateStr, start, end, worker) {
   let s = otTimeToMinutes(start);
   let e = otTimeToMinutes(end);
   if (e <= s) e += 1440;
-  const keyAt = t => otRateAtAbsoluteMinute(dateStr, t) + '|' + otIsStandby(worker, otDateShift(dateStr, Math.floor(t / 1440)), ((t % 1440) + 1440) % 1440);
+  const keyAt = t => otRateAtAbsoluteMinute(dateStr, t);
   const cutPoints = [];
   let prevRate = keyAt(s);
   for (let t = s + 1; t < e; t++) {
@@ -6810,7 +6800,6 @@ function renderOvertimeTab() {
                 <option value="1.5" ${seg.rate === '1.5' ? 'selected' : ''}>1.5x</option>
                 <option value="2.0" ${seg.rate === '2.0' ? 'selected' : ''}>2.0x</option>
               </select>
-          ${otSegIsStandby(o, seg) ? '<div><span class="je-tag" style="margin:4px 0 0;display:inline-block;background:#e6f7ec;color:#00753a;">UK Standby</span></div>' : ''}
         </td>
         <td style="padding:6px 10px;font-size:12px;text-align:center;white-space:nowrap;vertical-align:top;">
           ${locked
@@ -7692,8 +7681,8 @@ async function exportCSV() {
     return segments.map(seg => {
       const fields = [...baseFields];
       fields[5] = Math.round(otSegDuration(seg) * 100) / 100;
-      const standby = otSegIsStandby(otReq || { worker: e.worker, date: e.date, timeRange: (e.overtimeStart || '') + ' - ' + (e.overtimeEnd || '') }, seg);
-      return toCsvRow([...fields, seg.start + ' - ' + seg.end, csvRateLabel_(seg) + (standby ? ' UK Standby' : ''), ...trailingFields]);
+      const cat = otReq ? otCategory(otReq) : 'Overtime';
+      return toCsvRow([...fields, seg.start && seg.end ? seg.start + ' - ' + seg.end : 'Allowance', csvRateLabel_(seg) + (cat !== 'Overtime' ? ' ' + cat : ''), ...trailingFields]);
     });
   });
 
