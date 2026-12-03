@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- BUILD MARKER: NB-188 (Weekend cover: adding occupied properties quickly no longer drops any) -->
+<!-- BUILD MARKER: NB-189 (Forms: saves for one form go in order; slow loads cannot show the wrong form) -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>TEST · Timesheet App</title>
@@ -3238,6 +3238,7 @@ function wfShiftWeek(n) { wfWeekStart = addDaysLocal(wfWeekStart || mondayOf(new
 function wfGoToday() { wfWeekStart = mondayOf(new Date()); renderWFormsList(); }
 function wfShowWeekOf(ds) { if (ds) wfWeekStart = mondayOf(new Date(ds + 'T12:00:00')); }
 function renderWFormsList() {
+  wformViewSeq++;
   wformShowEditorChrome();
   if (!wfWeekStart) wfWeekStart = mondayOf(new Date());
   const wFrom = localDateStr(wfWeekStart), wTo = localDateStr(addDaysLocal(wfWeekStart, 6));
@@ -3283,6 +3284,7 @@ function wformOpen(id) {
   if (f) wformEdit(f, false);
 }
 function wformEdit(f, isNew) {
+  wformViewSeq++;
   document.getElementById('wform-list').style.display = 'none';
   document.getElementById('wform-editor').style.display = '';
   wformShowEditorChrome();
@@ -3328,7 +3330,7 @@ async function wformSaveDraft(quiet) {
   wformDirty = false;
   el.dataset.loadedFrom = 'draft';
   document.getElementById('wform-discard').style.display = el.dataset.returned ? 'none' : '';
-  queueOrSend('savePPMForm', { form: payload });
+  formSend('savePPMForm', { form: payload }, payload.id);
   if (!quiet) setSyncStatus('worker', 'synced', 'Draft saved');
 }
 async function wformSubmit() {
@@ -3343,12 +3345,12 @@ async function wformSubmit() {
   if (!confirm('Submit this form? You will not be able to change it afterwards.')) return;
   const payload = ppmPayload(el, f, 'submitted');
   putLocalForm({ ...payload, submittedAt: new Date().toISOString() });
-  if (other && other.id !== el.dataset.formId && other.status === 'draft') { dropLocalForm(other.id); queueOrSend('deletePPMDraft', { id: other.id, worker: currentWorker }); }
+  if (other && other.id !== el.dataset.formId && other.status === 'draft') { dropLocalForm(other.id); formSend('deletePPMDraft', { id: other.id, worker: currentWorker }, other.id); }
   wformDirty = false;
   el.dataset.formId = '';
   renderWFormsList();
   renderEntriesByDate();
-  const { synced } = await queueOrSend('savePPMForm', { form: payload });
+  const { synced } = await formSend('savePPMForm', { form: payload }, payload.id);
   if (synced) setSyncStatus('worker', 'synced', formLabel(payload.formType) + ' submitted');
   else showQueueStatus();
 }
@@ -3365,9 +3367,19 @@ async function wformDiscard() {
   el.dataset.loadedFrom = '';
   el.dataset.formType = '';
   renderWFormsList();
-  queueOrSend('deletePPMDraft', { id, worker: currentWorker });
+  formSend('deletePPMDraft', { id, worker: currentWorker }, id);
 }
+// Saves for one form go to the server one after another, so a slow early save
+// can never land after (and undo) a later one.
+const formSendChain = {};
+function formSend(action, payload, id) {
+  const run = (formSendChain[id] || Promise.resolve()).then(() => queueOrSend(action, payload));
+  formSendChain[id] = run.catch(() => {});
+  return run;
+}
+let wformViewSeq = 0;
 async function wformView(id) {
+  const seq = ++wformViewSeq;
   const local = myLocalForms()[id];
   if (local && !isOpenForm(local)) { wformShowReadOnly({ ...local, answers: Object.keys(local.answers || {}).map(k => ({ label: k, value: local.answers[k] })) }); return; }
   const body = document.getElementById('wform-body');
@@ -3380,11 +3392,16 @@ async function wformView(id) {
   body.innerHTML = '<p class="text-muted">Loading form…</p>';
   try {
     const res = await api('getPPMForm', { id });
+    if (seq !== wformViewSeq || !wformViewStillOpen()) return;
     if (!res || !res.form) throw new Error((res && res.error) || 'No reply');
     wformShowReadOnly(res.form);
   } catch (err) {
+    if (seq !== wformViewSeq || !wformViewStillOpen()) return;
     body.innerHTML = `<p style="color:var(--color-text-error);">Could not open the form: ${escWO(err.message || err)}</p>`;
   }
+}
+function wformViewStillOpen() {
+  return document.getElementById('wform-editor').style.display !== 'none' && document.getElementById('wform-ro-actions').style.display !== 'none';
 }
 function wformShowReadOnly(f) {
   document.getElementById('wform-list').style.display = 'none';
