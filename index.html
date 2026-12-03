@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- BUILD MARKER: NB-197 (Overtime: Overseas for PARIS, UK/Overseas AFH, Estcourt and Ballybrack count as London) -->
+<!-- BUILD MARKER: NB-198 (Overtime: Payroll export, one sheet per worker by day, category and rate) -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>TEST · Timesheet App</title>
@@ -1538,6 +1538,7 @@ body.ss-lifting { padding-bottom: 75vh; }
             <div>
               <button class="btn btn-primary btn-sm" onclick="exportOvertimeXLSX()">↓ Export XLSX</button>
               <button class="btn btn-sm" onclick="exportOvertimeRateReport()" style="margin-left:6px;">↓ Rate Report</button>
+              <button class="btn btn-sm" onclick="exportOvertimePayroll()" style="margin-left:6px;">↓ Payroll</button>
             </div>
           </div>
           <div style="padding:0 1rem;display:grid;grid-template-columns:1fr 1fr auto;gap:10px;align-items:end;margin-bottom:1rem;">
@@ -7646,6 +7647,107 @@ async function exportOvertimeRateReport() {
   URL.revokeObjectURL(a.href);
 }
 
+
+// Payroll export: one sheet per worker, one row per day, approved overtime hours
+// placed by category and rate (UK: OT, Weekend Cover, AFH; Overseas: OT, Standby, AFH).
+const PAYROLL_COLS = {
+  'Overtime': ['C', 'D'], 'Weekend Cover': ['E', 'F'], 'UK AFH': ['G', 'H'], 'UK AFH Standby': ['G', 'H'],
+  'Overseas Overtime': ['J', 'K'], 'Overseas AFH Standby': ['L', 'M'], 'Overseas AFH': ['N', 'O']
+};
+async function exportOvertimePayroll() {
+  try { await loadExcelJS(); } catch (e) { alert(e.message); return; }
+  const fromVal = document.getElementById('ot-date-from')?.value || '';
+  const toVal = document.getElementById('ot-date-to')?.value || '';
+  const approved = overtimeRequests.filter(o => o.status === 'approved' && (!fromVal || normaliseDate(o.date) >= fromVal) && (!toVal || normaliseDate(o.date) <= toVal));
+  if (!approved.length) { alert('No approved overtime in the selected dates.'); return; }
+  const ds = approved.map(o => normaliseDate(o.date)).sort();
+  const from = fromVal || ds[0], to = toVal || ds[ds.length - 1];
+  const days = [];
+  for (let d = from; d <= to && days.length < 400; d = otDateShift(d, 1)) days.push(d);
+
+  const byWorker = {};
+  approved.forEach(o => {
+    const cols = PAYROLL_COLS[otCategory(o)] || PAYROLL_COLS['Overtime'];
+    const w = byWorker[o.worker] = byWorker[o.worker] || {};
+    getOTSegments(o).forEach(seg => {
+      const h = otSegDuration(seg);
+      if (!h) return;
+      const r = parseFloat(seg.rate);
+      const day = w[normaliseDate(o.date)] = w[normaliseDate(o.date)] || { cells: {}, other: [] };
+      if (r === 1.5 || r === 2) { const c = cols[r === 2 ? 1 : 0]; day.cells[c] = (day.cells[c] || 0) + h; }
+      else day.other.push(Math.round(h * 100) / 100 + 'h at ' + (seg.rate || '?') + 'x ' + otCategory(o));
+    });
+  });
+  const names = workers.filter(w => w.active !== false && w.active !== 'FALSE').map(w => w.name);
+  Object.keys(byWorker).forEach(n => { if (!names.includes(n)) names.push(n); });
+
+  const fill = argb => ({ type: 'pattern', pattern: 'solid', fgColor: { argb } });
+  const HEAD = fill('FFDDEBF7'), SEP = fill('FFACB9CA'), DATE = fill('FFBFBFBF'), WEEKEND = fill('FFFFFF00'), CLOSED = fill('FF92D050');
+  const thin = { style: 'thin' }, med = { style: 'medium' };
+  const COLS = 'ABCDEFGHIJKLMNO'.split('');
+  const groupLeft = ['A', 'C', 'E', 'G', 'I', 'J', 'L', 'N'];
+  const wb = new ExcelJS.Workbook();
+  wb.creator = 'Timesheet App';
+  const used = new Set();
+  names.forEach(name => {
+    const wk = workers.find(x => x.name === name) || {};
+    let tab = String(wk.initials || name).replace(/[\\\/\?\*\[\]:]/g, '').slice(0, 31) || 'Worker';
+    while (used.has(tab.toLowerCase())) tab = (tab + '_').slice(-31);
+    used.add(tab.toLowerCase());
+    const sh = wb.addWorksheet(tab);
+    sh.columns = COLS.map(c => ({ width: c === 'A' ? 11.5 : c === 'B' ? 13.5 : 9.15 })).concat([{ width: 9.15 }, { width: 40 }]);
+    const set = (ref, v, st) => { const c = sh.getCell(ref); if (v !== undefined) c.value = v; Object.assign(c, st || {}); return c; };
+    const last = 3 + days.length, tot = last + 1;
+    for (let r = 1; r <= tot; r++) COLS.forEach(c => {
+      const b = { top: thin, bottom: thin, left: groupLeft.includes(c) ? med : thin, right: c === 'O' || c === 'B' || c === 'I' ? med : thin };
+      if (r === 1) b.top = med;
+      if (r === 3 || r === last) b.bottom = med;
+      if (r === tot) { b.top = med; b.bottom = med; }
+      sh.getCell(c + r).border = b;
+    });
+    set('A1', String(name).split(' ')[0], { font: { bold: true } });
+    sh.mergeCells('C1:H1'); set('C1', 'UK', { font: { bold: true }, alignment: { horizontal: 'center' } });
+    sh.mergeCells('J1:O1'); set('J1', 'Overseas', { font: { bold: true }, alignment: { horizontal: 'center' } });
+    [['C2:D2', 'OT'], ['E2:F2', 'Weekend Cover'], ['G2:H2', 'AFH'], ['J2:K2', 'OT'], ['L2:M2', 'Standby'], ['N2:O2', 'AFH']].forEach(([rg, t]) => {
+      sh.mergeCells(rg); set(rg.split(':')[0], t, { font: { bold: true }, alignment: { horizontal: 'center' } });
+    });
+    set('A3', 'Date', { font: { bold: true } }); set('B3', 'Day', { font: { bold: true } });
+    ['C', 'E', 'G', 'J', 'L', 'N'].forEach(c => set(c + '3', 1.5, { font: { bold: true, color: { argb: 'FFFF0000' } }, alignment: { horizontal: 'center' } }));
+    ['D', 'F', 'H', 'K', 'M', 'O'].forEach(c => set(c + '3', 2, { font: { bold: true, color: { argb: 'FFFF0000' } }, alignment: { horizontal: 'center' } }));
+    for (let r = 1; r <= 3; r++) COLS.forEach(c => { sh.getCell(c + r).fill = c === 'I' ? SEP : HEAD; });
+    const data = byWorker[name] || {};
+    days.forEach((d, i) => {
+      const r = 4 + i, dt = new Date(d + 'T00:00:00Z'), dow = dt.getUTCDay();
+      set('A' + r, dt, { numFmt: 'dd/mm/yyyy', font: { bold: true }, fill: DATE, alignment: { horizontal: 'left' } });
+      set('B' + r, ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][dow], { font: { bold: true }, fill: DATE });
+      const shade = BANK_HOLIDAYS.includes(d) || isOfficeClosureDay(d) ? CLOSED : (dow === 0 || dow === 6) ? WEEKEND : null;
+      COLS.slice(2).forEach(c => {
+        const cell = sh.getCell(c + r);
+        if (c === 'I') { cell.fill = SEP; return; }
+        if (shade) cell.fill = shade;
+        cell.alignment = { horizontal: 'center' };
+        const v = data[d] && data[d].cells[c];
+        if (v) cell.value = Math.round(v * 100) / 100;
+      });
+      if (data[d] && data[d].other.length) set('Q' + r, 'Not in columns: ' + data[d].other.join(', '), { font: { italic: true, color: { argb: 'FFC00000' } } });
+    });
+    COLS.slice(2).forEach(c => { if (c !== 'I') set(c + tot, { formula: `SUM(${c}4:${c}${last})` }, { font: { bold: true }, alignment: { horizontal: 'center' } }); else sh.getCell(c + tot).fill = SEP; });
+    set('P' + tot, { formula: `SUM(C${tot}:O${tot})` }, { font: { bold: true }, alignment: { horizontal: 'center' }, border: { top: med, bottom: med, left: med, right: med } });
+    const key = (r, f, t) => {
+      set('C' + r, undefined, { fill: f, border: { top: thin, bottom: thin, left: med, right: thin } });
+      sh.mergeCells(`D${r}:F${r}`); set('D' + r, t, { alignment: { horizontal: 'center' }, border: { top: thin, bottom: thin, right: med } });
+    };
+    key(tot + 2, WEEKEND, 'Weekend'); key(tot + 3, CLOSED, 'Office closure / bank holiday');
+    sh.views = [{ state: 'frozen', xSplit: 2, ySplit: 3 }];
+    sh.pageSetup = { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 1 };
+  });
+  const buffer = await wb.xlsx.writeBuffer();
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+  a.download = `Overtime_Payroll_${from}_to_${to}.xlsx`;
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  URL.revokeObjectURL(a.href);
+}
 
 // Finds the approved OT request an auto-created overtime entry came from —
 // reliable because approval creates the entry with the exact same worker,
