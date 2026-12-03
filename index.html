@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- BUILD MARKER: NB-191 (Overtime: UK Standby tag removed; the category says it) -->
+<!-- BUILD MARKER: NB-193 (Form tags: an incomplete but submitted form shows as to sign off) -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>TEST · Timesheet App</title>
@@ -3453,8 +3453,8 @@ function ppmChip(rec, isOT) {
   const f = formForRec(rec, ppmForms);
   if (f === undefined) return '';
   if (!f) return normaliseDate(rec.date) >= formTodoFrom() || !ppmOlderLoaded ? '<span class="ppm-tag bad ppm-mini">Form not completed</span>' : '';
-  const cls = f.signedOffAt ? 'ok' : f.status === 'returned' || !f.complete ? 'bad' : 'wait';
-  const txt = f.signedOffAt ? 'Form signed off' : f.status === 'returned' ? 'Form sent back' : !f.complete ? 'Form incomplete' : 'Form to sign off';
+  const cls = f.signedOffAt ? 'ok' : f.status === 'returned' ? 'bad' : 'wait';
+  const txt = f.signedOffAt ? 'Form signed off' : f.status === 'returned' ? 'Form sent back' : 'Form to sign off';
   return `<button type="button" class="ppm-tag ${cls} ppm-chip ppm-mini" onclick="openPPMView('${escWO(f.id)}')">${txt}</button>`;
 }
 function renderPPMBadge() {
@@ -4004,7 +4004,7 @@ function allowanceUI(jobId, hoursId, noteId, labelId) {
   if (!pay) return;
   const note = document.getElementById(noteId);
   if (note) {
-    note.innerHTML = `<div class="jobform-note"><b>${escWO(pay)}</b> is always overtime: 3 hours per night away. Mon–Fri 3h at 1.5x · Sat 1h at 1.5x + 2h at 2.0x · Sun and bank holidays 3h at 2.0x. Pick the property outside London you stayed at.</div>`;
+    note.innerHTML = `<div class="jobform-note"><b>${escWO(pay)}</b> is always overtime: 3 hours per night away. Pick the property outside London you stayed at.</div>`;
     note.style.display = '';
   }
   const lab = document.getElementById(labelId);
