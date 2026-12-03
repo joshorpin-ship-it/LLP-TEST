@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- BUILD MARKER: NB-193 (Form tags: an incomplete but submitted form shows as to sign off) -->
+<!-- BUILD MARKER: NB-194 (Overtime: "Outside London Overtime", category tags wrap instead of clipping) -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>TEST · Timesheet App</title>
@@ -697,6 +697,7 @@ label.ppm-label-missing { color: #b42318; }
 .ppm-tag.wait { background: #fff3cd; color: #856404; }
 .ppm-chip { border: none; cursor: pointer; font-family: inherit; margin: 2px 0; }
 @media (pointer: fine) { .photo-cam { display: none !important; } }
+.badge-amended-sm.ot-cat-tag { margin-left: 0; font-size: 9px; white-space: normal; line-height: 1.25; max-width: 100%; box-sizing: border-box; display: inline-block; }
 .ppm-tag.ppm-mini { font-size: 9px; font-weight: 600; padding: 1px 5px; border-radius: 6px; white-space: normal; line-height: 1.25; max-width: 100%; text-align: left; box-sizing: border-box; display: inline-block; }
 .ppm-signed { margin-top: 14px; padding: 10px 12px; border-radius: var(--border-radius-md); background: var(--color-background-success); color: var(--color-text-success); font-size: 13px; }
 .ppm-view-box { max-width: 760px; }
@@ -6416,7 +6417,7 @@ const STANDBY_END_MIN = 7 * 60;      // Monday (or first working day after a ban
 // AFH / AFH Standby: recurring jobs set up as an allowance, always overtime.
 // Weekend Cover: the worker's cover weekend (Fri 17:00 – Mon 07:00).
 // Outside London: a property tagged with anything other than LONDON.
-const OT_CATEGORIES = ['Overtime', 'Weekend Cover', 'Outside London', 'AFH', 'AFH Standby'];
+const OT_CATEGORIES = ['Overtime', 'Weekend Cover', 'Outside London Overtime', 'AFH', 'AFH Standby'];
 const OT_ALLOWANCE_TYPES = ['AFH', 'AFH Standby'];
 function propRegion(name) {
   const p = locationsAll.find(x => x.name === name);
@@ -6432,10 +6433,11 @@ function otCategoryFor(worker, date, startTime, property, jobId) {
   if (pay) return pay;
   const ds = normaliseDate(date);
   if (otInCoverWindow(worker, ds, otTimeToMinutes(startTime || '12:00'))) return 'Weekend Cover';
-  if (isOutsideLondon(property)) return 'Outside London';
+  if (isOutsideLondon(property)) return 'Outside London Overtime';
   return 'Overtime';
 }
 function otCategory(o) {
+  if (o.category === 'Outside London') return 'Outside London Overtime';
   if (OT_CATEGORIES.includes(o.category)) return o.category;
   return otCategoryFor(o.worker, o.date, String(o.timeRange || '').split(/\s*[–-]\s*/)[0], o.property, o.jobId);
 }
@@ -6450,8 +6452,8 @@ function allowanceSegments(ds) {
 function otCategoryTag(o) {
   const c = otCategory(o);
   if (c === 'Overtime') return '';
-  const col = c === 'Weekend Cover' ? 'background:#e6f7ec;color:#00753a;' : c === 'Outside London' ? 'background:#e8f0fe;color:#1d4ed8;' : 'background:#f3e8ff;color:#6b21a8;';
-  return `<span class="badge-amended-sm" style="${col}">${escWO(c)}</span>`;
+  const col = c === 'Weekend Cover' ? 'background:#e6f7ec;color:#00753a;' : c === 'Outside London Overtime' ? 'background:#e8f0fe;color:#1d4ed8;' : 'background:#f3e8ff;color:#6b21a8;';
+  return `<span class="badge-amended-sm ot-cat-tag" style="${col}">${escWO(c)}</span>`;
 }
 
 function isOfficeClosureDay(ds) {
@@ -6757,7 +6759,7 @@ function renderOvertimeTab() {
       <td rowspan="${rowspan}" style="padding:6px 10px;font-size:12px;color:var(--color-text-secondary);vertical-align:top;">${propLabel(property, 35)}</td>
       <td rowspan="${rowspan}" style="padding:6px 10px;font-size:12px;color:var(--color-text-secondary);vertical-align:top;">${desc}</td>
       <td rowspan="${rowspan}" style="padding:6px 10px;font-size:12px;font-weight:500;text-align:center;vertical-align:top;">${o.hours}h</td>
-      <td rowspan="${rowspan}" style="padding:6px 10px;font-size:12px;vertical-align:top;">${isDeclined ? escWO(otCategory(o)) : `<select onchange="setOTCategoryUI('${o.id}', this)" style="font-size:12px;padding:2px 4px;max-width:130px;">${OT_CATEGORIES.map(c => `<option value="${c}" ${c === otCategory(o) ? 'selected' : ''}>${c}</option>`).join('')}</select>`}</td>`;
+      <td rowspan="${rowspan}" style="padding:6px 10px;font-size:12px;vertical-align:top;">${isDeclined ? escWO(otCategory(o)) : `<select onchange="setOTCategoryUI('${o.id}', this)" style="font-size:12px;padding:2px 4px;width:auto;max-width:none;">${OT_CATEGORIES.map(c => `<option value="${c}" ${c === otCategory(o) ? 'selected' : ''}>${c}</option>`).join('')}</select>`}</td>`;
 
     const submittedCell = `<td rowspan="${rowspan}" style="padding:6px 10px;font-size:11px;color:var(--color-text-secondary);vertical-align:top;">${o.submittedAt ? new Date(o.submittedAt).toLocaleString('en-GB',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}) : ''}</td>`;
 
