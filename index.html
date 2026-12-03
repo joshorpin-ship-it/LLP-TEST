@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- BUILD MARKER: NB-196 (Overtime: changing the category shows straight away while it saves) -->
+<!-- BUILD MARKER: NB-197 (Overtime: Overseas for PARIS, UK/Overseas AFH, Estcourt and Ballybrack count as London) -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>TEST · Timesheet App</title>
@@ -4289,17 +4289,18 @@ async function submitAllowance(worker, jobId, date, comments, propCid, officeBy)
   const ds = normaliseDate(date);
   const sub = getWeekSubmission(worker, getWeekCommencing(ds));
   if (!officeBy && sub && (sub.status === 'pending' || sub.status === 'approved')) { alert('This week has been submitted for approval and is locked. Contact the office if changes are needed.'); return; }
-  const dupe = overtimeRequests.find(o => o.worker === worker && normaliseDate(o.date) === ds && o.status !== 'declined' && otCategory(o) === pay);
+  const dupe = overtimeRequests.find(o => o.worker === worker && normaliseDate(o.date) === ds && o.status !== 'declined' && allowanceTypeOf(otCategory(o)) === pay);
   if (dupe) { alert(pay + ' has already been claimed for ' + fmtUKDate(ds) + (dupe.status === 'approved' ? ' and approved.' : ' and is waiting for the office.')); return; }
   const segs = allowanceSegments(ds);
-  if (!confirm(pay + ' for ' + fmtUKDate(ds) + ' at ' + property + ':\n\n' + segs.map(x => x.hours + 'h at ' + x.rate + 'x').join(' + ') + '\n\nThis is sent to the office as overtime.')) return;
+  const cat = allowanceCategory(pay, property);
+  if (!confirm(cat + ' for ' + fmtUKDate(ds) + ' at ' + property + ':\n\n' + segs.map(x => x.hours + 'h at ' + x.rate + 'x').join(' + ') + '\n\nThis is sent to the office as overtime.')) return;
   const job = recurringJobs.find(j => j.id === jobId);
   const req = {
     id: 'ot_' + uid(), entryId: '', worker, date: ds, jobId, property,
     description: job ? (job.description || '') : pay,
     hours: 3, timeRange: '', workerComment: comments || '', status: 'pending',
     submittedAt: new Date().toISOString(), reviewedAt: '', reviewedBy: '',
-    category: pay, rateSegments: JSON.stringify(segs), performedBy: officeBy || worker
+    category: cat, rateSegments: JSON.stringify(segs), performedBy: officeBy || worker
   };
   isSubmittingAllowance = true;
   try {
@@ -4318,7 +4319,7 @@ async function submitAllowance(worker, jobId, date, comments, propCid, officeBy)
     renderEntriesByDate();
     renderOfficeEntries();
     const { synced } = await queueOrSend('saveOvertimeRequest', { request: req });
-    if (synced) { showToast('toast-worker'); setSyncStatus('worker', 'synced', pay + ' sent to the office'); }
+    if (synced) { showToast('toast-worker'); setSyncStatus('worker', 'synced', cat + ' sent to the office'); }
     else { showToast('toast-error'); showQueueStatus(); }
   } finally {
     isSubmittingAllowance = false;
@@ -6427,29 +6428,36 @@ const STANDBY_END_MIN = 7 * 60;      // Monday (or first working day after a ban
 // ── Overtime categories ─────────────────────────────────────────
 // AFH / AFH Standby: recurring jobs set up as an allowance, always overtime.
 // Weekend Cover: the worker's cover weekend (Fri 17:00 – Mon 07:00).
-// Outside London: a property tagged with anything other than LONDON.
-const OT_CATEGORIES = ['Overtime', 'Weekend Cover', 'Outside London Overtime', 'AFH', 'AFH Standby'];
+// Overseas: a property tagged PARIS. Every other property counts as London for overtime;
+// AFH can be claimed at any property not tagged LONDON (UK AFH, or Overseas AFH for PARIS).
+const OT_CATEGORIES = ['Overtime', 'Weekend Cover', 'Overseas Overtime', 'UK AFH', 'Overseas AFH', 'UK AFH Standby', 'Overseas AFH Standby'];
 const OT_ALLOWANCE_TYPES = ['AFH', 'AFH Standby'];
+const OT_ALLOWANCE_CATS = ['UK AFH', 'Overseas AFH', 'UK AFH Standby', 'Overseas AFH Standby'];
+const OVERSEAS_REGIONS = ['PARIS'];
 function propRegion(name) {
   const p = locationsAll.find(x => x.name === name);
   return p && p.region ? p.region : 'LONDON';
 }
 function isOutsideLondon(name) { return !!name && propRegion(name) !== 'LONDON'; }
+function isOverseas(name) { return !!name && OVERSEAS_REGIONS.includes(propRegion(name)); }
+function allowanceCategory(pay, property) { return (isOverseas(property) ? 'Overseas ' : 'UK ') + pay; }
+function isAllowanceCat(c) { return OT_ALLOWANCE_CATS.includes(c); }
+function allowanceTypeOf(c) { return isAllowanceCat(c) ? c.replace(/^(UK|Overseas) /, '') : ''; }
 function jobPayType(jobId) {
   const j = recurringJobs.find(x => x.id === jobId);
   return j && OT_ALLOWANCE_TYPES.includes(j.payType) ? j.payType : '';
 }
 function otCategoryFor(worker, date, startTime, property, jobId) {
   const pay = jobPayType(jobId);
-  if (pay) return pay;
+  if (pay) return allowanceCategory(pay, property);
   const ds = normaliseDate(date);
   if (otInCoverWindow(worker, ds, otTimeToMinutes(startTime || '12:00'))) return 'Weekend Cover';
-  if (isOutsideLondon(property)) return 'Outside London Overtime';
+  if (isOverseas(property)) return 'Overseas Overtime';
   return 'Overtime';
 }
 function otCategory(o) {
   if (typeof otCatPending !== 'undefined' && otCatPending[o.id]) return otCatPending[o.id];
-  if (o.category === 'Outside London') return 'Outside London Overtime';
+  if (OT_ALLOWANCE_TYPES.includes(o.category)) return allowanceCategory(o.category, o.property);
   if (OT_CATEGORIES.includes(o.category)) return o.category;
   return otCategoryFor(o.worker, o.date, String(o.timeRange || '').split(/\s*[–-]\s*/)[0], o.property, o.jobId);
 }
@@ -6464,7 +6472,7 @@ function allowanceSegments(ds) {
 function otCategoryTag(o) {
   const c = otCategory(o);
   if (c === 'Overtime') return '';
-  const col = c === 'Weekend Cover' ? 'background:#e6f7ec;color:#00753a;' : c === 'Outside London Overtime' ? 'background:#e8f0fe;color:#1d4ed8;' : 'background:#f3e8ff;color:#6b21a8;';
+  const col = c === 'Weekend Cover' ? 'background:#e6f7ec;color:#00753a;' : c === 'Overseas Overtime' ? 'background:#e8f0fe;color:#1d4ed8;' : 'background:#f3e8ff;color:#6b21a8;';
   return `<span class="badge-amended-sm ot-cat-tag" style="${col}">${escWO(c)}</span>`;
 }
 
@@ -6538,7 +6546,7 @@ function getOTSegments(o) {
       if (Array.isArray(parsed) && parsed.length) return parsed;
     } catch (e) { /* fall through to auto-split */ }
   }
-  if (OT_ALLOWANCE_TYPES.includes(otCategory(o))) return allowanceSegments(o.date);
+  if (isAllowanceCat(otCategory(o))) return allowanceSegments(o.date);
   const parts = (o.timeRange || '').split(/\s*[–-]\s*/);
   const start = parts[0] ? parts[0].trim() : '';
   const end = parts[1] ? parts[1].trim() : '';
@@ -6702,14 +6710,14 @@ async function setOTCategoryUI(id, sel) {
   otCatPending[id] = category;
   if (box) { box.querySelector('span').textContent = category; box.classList.remove('saved'); box.classList.add('saving'); }
   sel.disabled = true;
-  const reshape = OT_ALLOWANCE_TYPES.includes(category) !== OT_ALLOWANCE_TYPES.includes(before);
+  const reshape = isAllowanceCat(category) !== isAllowanceCat(before);
   try {
     const res = await api('setOTCategory', { id, category, performedBy: officeUserName() });
     if (!res || res.error || !res.category) throw new Error((res && res.error) || 'The Apps Script is still running the previous version — publish a new deployment version.');
     const cur = overtimeRequests.find(r => r.id === id) || o;
     cur.category = res.category;
     if (reshape) {
-      const segs = OT_ALLOWANCE_TYPES.includes(category) ? allowanceSegments(cur.date) : null;
+      const segs = isAllowanceCat(category) ? allowanceSegments(cur.date) : null;
       cur.rateSegments = segs ? JSON.stringify(segs) : '';
       if (segs) await api('saveOTRate', { id, rateSegments: cur.rateSegments, performedBy: officeUserName() });
     }
@@ -6853,7 +6861,7 @@ function renderOvertimeTab() {
 
       return `<tr style="${!isFirst ? 'border-top:0.5px dashed var(--color-border-tertiary);' : ''}${isLast ? 'border-bottom:1px solid var(--color-border-secondary);' : ''}">
         ${isFirst ? sharedCells : ''}
-        <td style="padding:6px 10px;font-size:12px;font-style:italic;vertical-align:top;">${seg.start && seg.end ? seg.start + ' – ' + seg.end : (OT_ALLOWANCE_TYPES.includes(otCategory(o)) ? 'Allowance' : '—')} <span style="color:var(--color-text-secondary);font-style:normal;">(${durLabel}h)</span></td>
+        <td style="padding:6px 10px;font-size:12px;font-style:italic;vertical-align:top;">${seg.start && seg.end ? seg.start + ' – ' + seg.end : (isAllowanceCat(otCategory(o)) ? 'Allowance' : '—')} <span style="color:var(--color-text-secondary);font-style:normal;">(${durLabel}h)</span></td>
         ${rateCells}
         ${isFirst ? submittedCell : ''}
         ${isFirst ? actionCell : ''}
