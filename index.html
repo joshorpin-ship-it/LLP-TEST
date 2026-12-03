@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- BUILD MARKER: NB-198 (Overtime: Payroll export, one sheet per worker by day, category and rate) -->
+<!-- BUILD MARKER: NB-199 (Overtime: Payroll export totals before and after rate) -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>TEST · Timesheet App</title>
@@ -7697,12 +7697,12 @@ async function exportOvertimePayroll() {
     const sh = wb.addWorksheet(tab);
     sh.columns = COLS.map(c => ({ width: c === 'A' ? 11.5 : c === 'B' ? 13.5 : 9.15 })).concat([{ width: 9.15 }, { width: 40 }]);
     const set = (ref, v, st) => { const c = sh.getCell(ref); if (v !== undefined) c.value = v; Object.assign(c, st || {}); return c; };
-    const last = 3 + days.length, tot = last + 1;
-    for (let r = 1; r <= tot; r++) COLS.forEach(c => {
+    const last = 3 + days.length, tot = last + 1, net = tot + 1;
+    for (let r = 1; r <= net; r++) COLS.forEach(c => {
       const b = { top: thin, bottom: thin, left: groupLeft.includes(c) ? med : thin, right: c === 'O' || c === 'B' || c === 'I' ? med : thin };
       if (r === 1) b.top = med;
       if (r === 3 || r === last) b.bottom = med;
-      if (r === tot) { b.top = med; b.bottom = med; }
+      if (r >= tot) { b.top = med; b.bottom = med; if (c === 'A' || c === 'B') { b.left = med; b.right = med; } }
       sh.getCell(c + r).border = b;
     });
     set('A1', String(name).split(' ')[0], { font: { bold: true } });
@@ -7732,12 +7732,16 @@ async function exportOvertimePayroll() {
       if (data[d] && data[d].other.length) set('Q' + r, 'Not in columns: ' + data[d].other.join(', '), { font: { italic: true, color: { argb: 'FFC00000' } } });
     });
     COLS.slice(2).forEach(c => { if (c !== 'I') set(c + tot, { formula: `SUM(${c}4:${c}${last})` }, { font: { bold: true }, alignment: { horizontal: 'center' } }); else sh.getCell(c + tot).fill = SEP; });
-    set('P' + tot, { formula: `SUM(C${tot}:O${tot})` }, { font: { bold: true }, alignment: { horizontal: 'center' }, border: { top: med, bottom: med, left: med, right: med } });
+    COLS.slice(2).forEach(c => { if (c !== 'I') set(c + net, { formula: `${c}${tot}*${c}3` }, { font: { bold: true }, alignment: { horizontal: 'center' } }); else sh.getCell(c + net).fill = SEP; });
+    [[tot, 'Total Before Rate Applied'], [net, 'Total After Rate Applied']].forEach(([r, t]) => {
+      sh.mergeCells(`A${r}:B${r}`); set('A' + r, t, { alignment: { horizontal: 'center' } });
+      set('P' + r, { formula: `SUM(C${r}:O${r})` }, { font: { bold: true }, alignment: { horizontal: 'center' }, border: { top: med, bottom: med, left: med, right: med } });
+    });
     const key = (r, f, t) => {
       set('C' + r, undefined, { fill: f, border: { top: thin, bottom: thin, left: med, right: thin } });
       sh.mergeCells(`D${r}:F${r}`); set('D' + r, t, { alignment: { horizontal: 'center' }, border: { top: thin, bottom: thin, right: med } });
     };
-    key(tot + 2, WEEKEND, 'Weekend'); key(tot + 3, CLOSED, 'Office closure / bank holiday');
+    key(net + 2, WEEKEND, 'Weekend'); key(net + 3, CLOSED, 'Office closure / bank holiday');
     sh.views = [{ state: 'frozen', xSplit: 2, ySplit: 3 }];
     sh.pageSetup = { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 1 };
   });
