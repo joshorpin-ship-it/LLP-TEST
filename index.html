@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- BUILD MARKER: NB-199 (Overtime: Payroll export totals before and after rate) -->
+<!-- BUILD MARKER: NB-204 (Full Schedule: clearer day borders, today marked) -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>TEST · Timesheet App</title>
@@ -380,6 +380,18 @@ label.sched-with-check { display: inline-flex; align-items: center; gap: 8px; ma
 .sched-week-range { font-size: 12px; color: var(--color-text-secondary); }
 .sched-legend { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; }
 .sched-pill { font-size: 11px; font-weight: 600; padding: 3px 10px; border-radius: 20px; }
+.fs-grid { min-width: 760px; }
+.fs-grid th, .fs-grid td { border: 1px solid #c9ced6; }
+.fs-grid td { padding: 8px 10px; font-size: 12px; line-height: 1.35; }
+.fs-grid tbody tr + tr > * { border-top: 3px solid #5f6b7a; }
+.fs-grid tbody th { background: #f1f3f6; }
+.fs-grid tbody tr.fs-today > * { background: #f7f9fc; }
+.fs-grid tbody tr.fs-today th { background: #e3e9f1; }
+.fs-today-tag { display: block; font-size: 11px; font-weight: 600; color: var(--color-text-secondary); margin-top: 2px; }
+.fs-grid thead th.fs-me { text-decoration: underline; }
+.fs-item + .fs-item { margin-top: 6px; padding-top: 6px; border-top: 0.5px dashed var(--color-border-secondary); }
+.fs-sub { color: var(--color-text-secondary); font-size: 11px; }
+.fs-note { font-style: italic; }
 .sched-scroll { overflow-x: auto; border: 0.5px solid var(--color-border-tertiary); border-radius: var(--border-radius-md); }
 @media (min-width: 1000px) { .sched-scroll { overflow-x: clip; } }
 .sched-grid { border-collapse: collapse; width: 100%; min-width: 900px; table-layout: fixed; }
@@ -810,6 +822,63 @@ body.ss-lifting { padding-bottom: 75vh; }
 </style>
 </head>
 <body>
+<div id="tt-box" style="position:fixed;left:8px;bottom:8px;z-index:99999;width:300px;background:rgba(20,24,31,.94);color:#e6e8eb;font:11px/1.45 ui-monospace,Menlo,Consolas,monospace;border-radius:8px;box-shadow:0 4px 16px rgba(0,0,0,.3);">
+  <div style="display:flex;align-items:center;gap:6px;padding:6px 8px;border-bottom:1px solid #333;cursor:pointer;" onclick="ttToggle()">
+    <b style="flex:1;">Request timer</b><span id="tt-sum"></span>
+    <button onclick="event.stopPropagation();ttCopy()" style="font:inherit;background:#2b313b;color:#e6e8eb;border:0;border-radius:4px;padding:2px 6px;cursor:pointer;">Copy</button>
+    <button onclick="event.stopPropagation();ttClear()" style="font:inherit;background:#2b313b;color:#e6e8eb;border:0;border-radius:4px;padding:2px 6px;cursor:pointer;">Clear</button>
+  </div>
+  <div id="tt-list" style="max-height:260px;overflow-y:auto;padding:4px 8px 6px;"></div>
+</div>
+<script>
+(function () {
+  const log = [], realFetch = window.fetch.bind(window);
+  let open = true, n = 0;
+  const fmt = ms => (ms / 1000).toFixed(2) + 's';
+  const clock = t => new Date(t).toTimeString().slice(0, 8);
+  function draw() {
+    const list = document.getElementById('tt-list');
+    if (!list) return;
+    const now = Date.now();
+    list.style.display = open ? '' : 'none';
+    const done = log.filter(x => x.end && x.state === 'ok');
+    document.getElementById('tt-sum').textContent = done.length ? 'avg ' + fmt(done.reduce((a, x) => a + x.end - x.start, 0) / done.length) : '';
+    list.innerHTML = log.slice(-40).reverse().map(x => {
+      const ms = (x.end || now) - x.start;
+      const col = !x.end ? '#f5c451' : x.state === 'ok' ? (ms > 5000 ? '#f59e0b' : '#7ee2a8') : x.state === 'cancelled' ? '#9aa3ad' : '#f87171';
+      const tag = !x.end ? 'waiting' : x.state;
+      return '<div style="display:flex;gap:6px;color:' + col + ';"><span style="color:#9aa3ad;">' + clock(x.start) + '</span><span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + x.action + (x.copy > 1 ? ' (copy ' + x.copy + ')' : '') + '</span><span>' + fmt(ms) + '</span><span style="width:62px;text-align:right;">' + tag + '</span></div>';
+    }).join('') || '<div style="color:#9aa3ad;">No requests yet</div>';
+  }
+  window.ttToggle = () => { open = !open; draw(); };
+  window.ttClear = () => { log.length = 0; draw(); };
+  window.ttCopy = () => {
+    const txt = log.map(x => clock(x.start) + '  ' + x.action + (x.copy > 1 ? ' (copy ' + x.copy + ')' : '') + '  ' + fmt((x.end || Date.now()) - x.start) + '  ' + (x.end ? x.state : 'waiting')).join('\n');
+    (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).catch(() => window.prompt('Copy the log:', txt));
+  };
+  window.fetch = function (url, opts) {
+    if (typeof url !== 'string' || url.indexOf('script.google.com') < 0) return realFetch(url, opts);
+    let action = '?';
+    try { action = JSON.parse(opts && opts.body || '{}').action || '?'; } catch (e) {}
+    const body = opts && opts.body;
+    const copy = 1 + log.filter(x => !x.end && x.body === body).length;
+    const rec = { id: ++n, action, body, copy, start: Date.now(), end: 0, state: '' };
+    log.push(rec); if (log.length > 200) log.shift();
+    draw();
+    return realFetch(url, opts).then(res => {
+      return res.clone().json().then(j => { rec.state = j && (j.error || j.success === false) ? 'error' : 'ok'; }, () => { rec.state = res.ok ? 'bad reply' : 'HTTP ' + res.status; })
+        .then(() => { rec.end = Date.now(); rec.body = null; draw(); return res; });
+    }, err => {
+      rec.end = Date.now(); rec.body = null;
+      rec.state = err && err.name === 'AbortError' ? 'cancelled' : 'failed';
+      draw(); throw err;
+    });
+  };
+  setInterval(() => { if (log.some(x => !x.end)) draw(); }, 200);
+  document.addEventListener('DOMContentLoaded', draw);
+})();
+</script>
+
 <div style="background:#b42318;color:#fff;text-align:center;font:600 12px/1 system-ui,sans-serif;letter-spacing:.08em;padding:6px 8px;">TEST ENVIRONMENT — not the live app</div>
 <div class="app">
 
@@ -881,6 +950,7 @@ body.ss-lifting { padding-bottom: 75vh; }
       <div class="office-subnav">
         <button class="active" id="wtab-log" onclick="switchWorkerTab('log')">Log Time</button>
         <button id="wtab-myweek" onclick="switchWorkerTab('myweek')">My Week</button>
+        <button id="wtab-fullsched" onclick="switchWorkerTab('fullsched')">Full Schedule</button>
         <button id="wtab-myjobs" onclick="switchWorkerTab('myjobs')">My Jobs</button>
         <button id="wtab-forms" onclick="switchWorkerTab('forms')">Forms</button>
         <button id="wtab-c-wocreate" class="comms-tab" style="display:none;" onclick="commsGo('wocreate')">WO Creation</button>
@@ -889,6 +959,21 @@ body.ss-lifting { padding-bottom: 75vh; }
         <button id="wtab-c-overtime" class="comms-tab" style="display:none;" onclick="commsGo('overtime')">Overtime</button>
         <button id="wtab-c-weekapprovals" class="comms-tab" style="display:none;" onclick="commsGo('weekapprovals')">Weekly Approvals</button>
         <button id="wtab-c-recurring" class="comms-tab" style="display:none;" onclick="commsGo('recurring')">Recurring Jobs</button>
+      </div>
+
+      <div id="worker-fullsched-section" style="display:none;">
+        <div class="card">
+          <div class="sched-head" style="margin-bottom:12px;">
+            <button class="btn btn-sm" onclick="fsShiftWeek(-1)">◀</button>
+            <div>
+              <div class="sched-week-title" id="fs-week-title">—</div>
+              <div class="sched-week-range" id="fs-week-range"></div>
+            </div>
+            <button class="btn btn-sm" onclick="fsShiftWeek(1)">▶</button>
+            <button class="btn btn-sm" onclick="fsGoToday()">This week</button>
+          </div>
+          <div class="sched-scroll"><table class="sched-grid fs-grid" id="fs-grid"></table></div>
+        </div>
       </div>
 
       <div id="worker-myweek-section" style="display:none;">
@@ -2024,6 +2109,7 @@ function applyCommsMode(role) {
   const nw = document.getElementById('notif-wrap'); if (nw) nw.style.display = on ? 'none' : '';
   const hl = document.getElementById('hold-raise-link'); if (hl) hl.style.display = on ? 'none' : '';
   if (on) document.getElementById('wtab-myweek').style.display = 'none';
+  if (on) document.getElementById('wtab-fullsched').style.display = 'none';
   const nav = document.querySelector('.nav'); if (nav) nav.style.display = on ? 'none' : '';
   document.getElementById('otab-c-log').style.display = on ? '' : 'none';
   // Comms use the office Jobs tab, which does everything My Jobs does and more
@@ -2209,9 +2295,16 @@ function sendJson(body, signal) {
 // Google sometimes takes 20s+ to hand back an answer our script finished in a few seconds,
 // while a fresh request for the same thing comes back at once. Loads and sign-ins change
 // nothing, so if one has no answer after HEDGE_AFTER_MS a second copy goes out and whichever
-// answers first is used. Saves are never doubled.
-const HEDGE_ACTIONS = READ_ACTIONS.concat(['workerLogin', 'officeLogin']);
-const HEDGE_AFTER_MS = 8000;
+// answers first is used. Other saves are never doubled.
+// These saves are safe to send twice: creates carry a one-off key the server recognises,
+// schedule and weekend cover saves carry a stamp so a late copy can't undo a newer change.
+const RESEND_SAVES = ['createJob', 'createHoldingJob', 'addJobComment', 'saveScheduleItems', 'deleteScheduleItem', 'setWeekendCover'];
+const HEDGE_ACTIONS = READ_ACTIONS.concat(['workerLogin', 'officeLogin'], RESEND_SAVES);
+const TAB_ID = Math.random().toString(36).slice(2, 10);
+let lastSaveStamp = 0;
+function nextSaveStamp() { lastSaveStamp = Math.max(Date.now(), lastSaveStamp + 1); return TAB_ID + ':' + lastSaveStamp; }
+function oneOffKey(prefix) { return prefix + '-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10); }
+const HEDGE_AFTER_MS = 5000;
 function hedgedSend(action, body, outer) {
   if (!HEDGE_ACTIONS.includes(action) || typeof AbortController !== 'function') return sendJson(body, outer ? outer.signal : undefined);
   return new Promise(function(resolve, reject) {
@@ -2252,7 +2345,7 @@ function api(action, payload = {}, _attempt = 0) {
     if (err && err.name === 'AbortError') {
       const e = new Error(load && load.stale ? 'Restarted after a pause' : 'The server took too long to answer — please try again');
       if (load && load.stale) e.restarted = true;
-      else if (isRead) e.lostRead = true;
+      else if (isRead || RESEND_SAVES.includes(action)) e.lostRead = true;
       throw e;
     }
     throw err;
@@ -2738,6 +2831,8 @@ function finishWorkerLogin(name) {
   wkWeekStart = mondayOf(new Date());
   const meW = workers.find(x => x.name === currentWorker);
   document.getElementById('wtab-myweek').style.display = meW && !isOnSchedule(meW) ? 'none' : '';
+  document.getElementById('wtab-fullsched').style.display = '';
+  fsWeekStart = mondayOf(new Date());
   applyCommsMode(loginTeam && /^comms/i.test(loginTeam) ? loginTeam : (isCommsWorker(meW) ? meW.team : ''));
   loginTeam = '';
   document.getElementById('wjobs-search').value = '';
@@ -2851,6 +2946,7 @@ async function pollJobs(preloaded) {
     const photoBusy = photoUploading || (document.activeElement && document.activeElement.closest && document.activeElement.closest('.job-photos'));
     if (!photoBusy && document.getElementById('worker-myjobs-section').style.display !== 'none') renderWorkerJobs();
     if (document.getElementById('worker-myweek-section').style.display !== 'none') renderWorkerWeek();
+    if (document.getElementById('worker-fullsched-section').style.display !== 'none') renderFullSchedule();
     if (!previewWorker && (data.commsRole || commsRole)) { if ((data.commsRole || '') !== commsRole) applyCommsMode(data.commsRole || ''); commsRenderOffice(); }
     setWorkerLoadBanner('', '');
     workerLastLoadOk = Date.now();
@@ -5365,7 +5461,7 @@ async function sendBackJob(id) {
     noteJobSaved(id, { open: true, pendingClose: false });
     localStorage.setItem('jobs', JSON.stringify(jobs));
     try {
-      const c = await api('addJobComment', { jobId: id, text: 'Sent back: ' + reason, performedBy: officeUserName() || 'Office' });
+      const c = await api('addJobComment', { jobId: id, text: 'Sent back: ' + reason, performedBy: officeUserName() || 'Office', commentId: oneOffKey('jc') });
       if (c && c.comment) jobComments.push(c.comment);
     } catch (e) { /* comment is a nice-to-have; the reopen already succeeded */ }
     const notified = notifyJobReopened(job, reason);
@@ -5483,7 +5579,7 @@ async function addJobCommentUI(id) {
   if (btn) { btn.disabled = true; btn.textContent = 'Saving…'; }
   if (ta) ta.disabled = true;
   try {
-    const res = await api('addJobComment', { jobId: key, text, performedBy: officeUserName() || 'Office' });
+    const res = await api('addJobComment', { jobId: key, text, performedBy: officeUserName() || 'Office', commentId: oneOffKey('jc') });
     if (!res || !res.comment) throw new Error('The Apps Script is still running the previous version — publish a new deployment version and try again.');
     jobComments.push(res.comment);
     delete jobCommentDrafts[key];
@@ -8865,7 +8961,7 @@ async function saveWeekendCover(weekStart, fields, sel) {
   const selects = Array.from(document.querySelectorAll(`tr[data-week="${weekStart}"] select, tr[data-week="${weekStart}"] button`));
   selects.forEach(x => { x.disabled = true; });
   try {
-    const res = await api('setWeekendCover', { weekStart, ...fields, performedBy: officeUserName() });
+    const res = await api('setWeekendCover', { weekStart, ...fields, performedBy: officeUserName(), stamp: nextSaveStamp() });
     if (!res || res.weekStart !== weekStart) throw new Error('The Apps Script is still running the previous version — publish a new deployment version and try again.');
     if (fields.split && !res.split) throw new Error('The Apps Script is still running the previous version — publish a new deployment version and try again.');
     if (!fields.split) wcSplitOpen.delete(weekStart);
@@ -9014,6 +9110,7 @@ function setScheduleFromData(data) {
     schedule = server;
   }
   if (Array.isArray(data.scheduleStatuses)) scheduleStatuses = data.scheduleStatuses;
+  if (Array.isArray(data.teamSchedule)) { teamSchedule = data.teamSchedule; teamScheduleWorkers = data.teamScheduleWorkers || []; }
   setWeekendCoverFromData(data);
   const wcTab = document.getElementById('office-tab-weekendcover');
   if (wcTab && wcTab.style.display === 'block') renderWeekendCover();
@@ -9478,7 +9575,7 @@ function closeSchedModal() {
 
 function newLinkId() { return 'lk' + Date.now() + Math.random().toString(36).slice(2, 7); }
 function schedOthersOf(members, me) { return members.filter(n => n !== me).join(', '); }
-function schedPlainItem(x) { const c = { ...x }; delete c._pending; return c; }
+function schedPlainItem(x) { const c = { ...x }; delete c._pending; delete c.stamp; return c; }
 
 // ── Move an unfinished job slot into the following week ─────────
 function schedJobUnfinished(it) {
@@ -9601,8 +9698,9 @@ function schedCommit(items, previous, deleteIds) {
   if (deleteIds.length) { schedule = schedule.filter(x => !deleteIds.includes(x.id)); deleteIds.forEach(id => schedPendingDeletes.add(id)); }
   renderScheduleGrid();
   const ids = items.map(x => x.id);
+  const stamp = nextSaveStamp();
   if (items.length) schedEnqueue(async () => {
-    const payload = items.map(schedPlainItem);
+    const payload = items.map(x => ({ ...schedPlainItem(x), stamp }));
     const result = await api('saveScheduleItems', { items: payload, performedBy: officeUserName() });
     noteSchedSaved((result.items && result.items.length) ? result.items.map(it => ({ ...(payload.find(x => x.id === it.id) || {}), ...it })) : payload);
     (result.items || []).forEach(it => {
@@ -9904,6 +10002,48 @@ async function toggleWorkerOnSchedule(name) {
   }
 }
 
+// ── Full Schedule: everyone's week, plain and read-only ──
+let teamSchedule = [], teamScheduleWorkers = [], fsWeekStart = null;
+function fsShiftWeek(n) { fsWeekStart = addDaysLocal(fsWeekStart || mondayOf(new Date()), 7 * n); renderFullSchedule(); }
+function fsGoToday() { fsWeekStart = mondayOf(new Date()); renderFullSchedule(); }
+function fsItemHtml(it) {
+  const note = it.note ? `<div class="fs-note">${escWO(it.note)}</div>` : '';
+  if (it.type === 'status') return `<div class="fs-item"><strong>${escWO(it.status)}</strong>${note}</div>`;
+  if (it.type === 'job') {
+    const main = it.property ? propLabel(it.property, 60) : (it.description || it.jobId);
+    const sub = [it.property ? it.jobId : '', it.property ? it.description : ''].filter(Boolean).map(escWO).join(' · ');
+    const withW = it.withWorkers ? `<div class="fs-sub">With ${escWO(it.withWorkers)}</div>` : '';
+    return `<div class="fs-item"><strong>${escWO(main)}</strong>${sub ? `<div class="fs-sub">${sub}</div>` : ''}${withW}${note}</div>`;
+  }
+  return `<div class="fs-item">${escWO(it.note)}</div>`;
+}
+function renderFullSchedule() {
+  const grid = document.getElementById('fs-grid');
+  if (!grid) return;
+  if (!fsWeekStart) fsWeekStart = mondayOf(new Date());
+  const start = fsWeekStart, today = localDateStr(new Date());
+  const names = teamScheduleWorkers.length ? teamScheduleWorkers : scheduleOps().map(w => w.name);
+  const days = Array.from({ length: 7 }, (_, i) => addDaysLocal(start, i))
+    .filter((d, i) => i < 5 || teamSchedule.some(x => x.date === localDateStr(d)));
+  const last = days[days.length - 1];
+  document.getElementById('fs-week-title').textContent = 'Week ' + isoWeekNumber(start);
+  const tooOld = scheduleFrom && localDateStr(addDaysLocal(start, 6)) < scheduleFrom;
+  document.getElementById('fs-week-range').textContent = shortDot(start) + ' to ' + shortDot(last) + (tooOld ? ' (only the last 4 weeks are shown)' : '');
+  if (!names.length) { grid.innerHTML = '<tr><td style="padding:12px;">No schedule yet.</td></tr>'; return; }
+  let html = `<thead><tr><th class="sched-corner">Week ${isoWeekNumber(start)}</th>`
+    + names.map(n => `<th class="${n === currentWorker ? 'fs-me' : ''}" title="${escWO(n)}">${escWO(n)}</th>`).join('') + '</tr></thead><tbody>';
+  days.forEach(d => {
+    const ds = localDateStr(d);
+    html += `<tr${ds === today ? ' class="fs-today"' : ''}><th>${schedDayName(d)} ${ordinal(d.getDate())}${ds === today ? '<span class="fs-today-tag">Today</span>' : ''}</th>`;
+    names.forEach(n => {
+      const items = teamSchedule.filter(x => x.date === ds && x.worker === n).sort((a, b) => (a.sort || 0) - (b.sort || 0));
+      html += `<td>${items.map(fsItemHtml).join('')}</td>`;
+    });
+    html += '</tr>';
+  });
+  grid.innerHTML = html + '</tbody>';
+}
+
 function wkShiftWeek(n) { wkWeekStart = addDaysLocal(wkWeekStart || mondayOf(new Date()), 7 * n); renderWorkerWeek(); }
 function wkGoToday() { wkWeekStart = mondayOf(new Date()); renderWorkerWeek(); }
 
@@ -10058,6 +10198,7 @@ async function workerCloseJob(id, btn) {
     if (typeof ssSyncLabel === 'function') ssSyncLabel('job-select');
     renderWorkerJobs();
     if (document.getElementById('worker-myweek-section').style.display !== 'none') renderWorkerWeek();
+    if (document.getElementById('worker-fullsched-section').style.display !== 'none') renderFullSchedule();
     setSyncStatus('worker', 'synced', id + ' closed');
   } catch (err) {
     unlock();
@@ -10072,6 +10213,8 @@ function switchWorkerTab(tab) {
   document.getElementById('wtab-log').classList.toggle('active', tab === 'log');
   document.getElementById('wtab-myjobs').classList.toggle('active', tab === 'myjobs');
   document.getElementById('wtab-myweek').classList.toggle('active', tab === 'myweek');
+  document.getElementById('wtab-fullsched').classList.toggle('active', tab === 'fullsched');
+  document.getElementById('worker-fullsched-section').style.display = tab === 'fullsched' ? 'block' : 'none';
   document.getElementById('wtab-forms').classList.toggle('active', tab === 'forms');
   const wf = document.getElementById('worker-forms-section');
   if (wf.style.display === 'block' && tab !== 'forms' && document.getElementById('wform-body').dataset.formType) wformClose();
@@ -10079,11 +10222,12 @@ function switchWorkerTab(tab) {
   document.getElementById('worker-entries-section').style.display = tab === 'log' ? 'block' : 'none';
   document.getElementById('worker-myjobs-section').style.display = tab === 'myjobs' ? 'block' : 'none';
   document.getElementById('worker-myweek-section').style.display = tab === 'myweek' ? 'block' : 'none';
-  document.getElementById('worker-subtitle').textContent = tab === 'myjobs' ? 'Work orders assigned to you' : tab === 'myweek' ? 'Your schedule for the week' : tab === 'forms' ? 'Property forms' : 'Log time against a job';
+  document.getElementById('worker-subtitle').textContent = tab === 'myjobs' ? 'Work orders assigned to you' : tab === 'myweek' ? 'Your schedule for the week' : tab === 'fullsched' ? 'Everyone\'s schedule for the week' : tab === 'forms' ? 'Property forms' : 'Log time against a job';
   if (tab === 'myjobs') renderWorkerJobs();
   if (tab === 'forms') renderWFormsList();
   if (tab === 'log') renderEntriesByDate();
   if (tab === 'myweek') renderWorkerWeek();
+  if (tab === 'fullsched') renderFullSchedule();
 }
 
 function setWorkerJobsView(view) {
@@ -11088,7 +11232,7 @@ async function raiseHoldingJob() {
   btn.disabled = true; btn.textContent = 'Raising...';
   try {
     const loc = locationsAll.find(p => p.name === property);
-    const res = await api('createHoldingJob', { job: { property, description, worker: currentWorker, costCentre: loc ? loc.costCentre : '' }, performedBy: currentWorker });
+    const res = await api('createHoldingJob', { job: { property, description, worker: currentWorker, costCentre: loc ? loc.costCentre : '', requestKey: oneOffKey('hwo') }, performedBy: currentWorker });
     if (!res || !res.id) throw new Error('The Apps Script is still running the previous version — ask the office to publish a new deployment version.');
     const job = { priority: '', costCode: '', estHours: '', schedStart: '', schedEnd: '', ...(res.job || {}), id: res.id, property, description, assignedTo: currentWorker, reportedBy: currentWorker, reportedDate: localDateStr(new Date()), open: true, holding: true };
     jobs.push(job);
