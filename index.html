@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- BUILD MARKER: NB-215 (Overtime at an overseas property is always Overseas Overtime, never Weekend Cover) -->
+<!-- BUILD MARKER: NB-216 (Weekend Cover: occupied properties per day when the weekend is split) -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>TEST · Timesheet App</title>
@@ -259,6 +259,9 @@ textarea { height: 60px; resize: none; }
 .wc-table .wc-meta { font-size: 11px; color: var(--color-text-secondary); white-space: nowrap; }
 .wc-table select { min-width: 200px; max-width: 260px; font-size: 13px; padding: 4px 8px; }
 .wc-split-line { display: flex; align-items: center; gap: 8px; }
+.wc-occ .wc-split-line { align-items: flex-start; }
+.wc-occ .wc-split-line + .wc-split-line { margin-top: 6px; }
+.wc-occ .wc-day-lbl { padding-top: 5px; }
 .wc-is-split .wc-split-line + .wc-split-line { margin-top: 4px; }
 .wc-day-lbl { width: 28px; font-size: 12px; font-weight: 600; color: var(--color-text-secondary); }
 .wc-is-split .wc-select { min-width: 172px; }
@@ -8875,16 +8878,20 @@ let weekendReminderDate = '';
 function setWeekendCoverFromData(data) {
   if (!Array.isArray(data.weekendCover)) return;
   const mine = {};
-  weekendCover.forEach(x => { if (typeof wcOccSaving !== 'undefined' && wcOccSaving[x.weekStart] && wcOccSaving[x.weekStart].busy) mine[x.weekStart] = x.occupied; });
+  // Keep the local list for a day whose save is still going
+  weekendCover.forEach(x => ['', 'sun'].forEach(day => {
+    const st = typeof wcOccSaving !== 'undefined' && wcOccSaving[x.weekStart + day];
+    if (st && st.busy) mine[x.weekStart + '|' + day] = wcOccOf(x, day);
+  }));
   weekendCover = data.weekendCover.map(wcNormalise);
-  Object.keys(mine).forEach(ws => { const x = weekendCover.find(w => w.weekStart === ws); if (x) x.occupied = mine[ws]; });
+  Object.keys(mine).forEach(k => { const [ws, day] = k.split('|'); const x = weekendCover.find(w => w.weekStart === ws); if (x) x[day === 'sun' ? 'occupiedSun' : 'occupied'] = mine[k]; });
 }
 
 function wcNormalise(x) {
   const worker = String(x.worker || '').trim();
   const split = x.split === true || String(x.split).toUpperCase() === 'TRUE';
-  const occ = Array.isArray(x.occupied) ? x.occupied : String(x.occupied || '').split('|');
-  return { ...x, weekStart: normaliseDate(x.weekStart), worker, split, occupied: occ.map(v => String(v).trim()).filter(Boolean),
+  const list = v => (Array.isArray(v) ? v : String(v || '').split('|')).map(p => String(p).trim()).filter(Boolean);
+  return { ...x, weekStart: normaliseDate(x.weekStart), worker, split, occupied: list(x.occupied), occupiedSun: list(x.occupiedSun),
     satWorker: split ? String(x.satWorker || '').trim() : worker,
     sunWorker: split ? String(x.sunWorker || '').trim() : worker };
 }
@@ -8952,7 +8959,9 @@ function wcRow(mon, opts) {
     <td class="wc-week">Week ${isoWeekNumber(mon)}</td>
     <td class="wc-dates">Sat ${wcShortDate(addDaysLocal(mon, 5))} – Sun ${wcShortDate(addDaysLocal(mon, 6))}</td>
     <td class="wc-cover${split ? ' wc-is-split' : ''}">${covering}</td>
-    <td class="wc-occ">${wcOccCell(ws, rec, past)}</td>
+    <td class="wc-occ">${split
+      ? `<div class="wc-split-line"><span class="wc-day-lbl">Sat</span>${wcOccCell(ws, rec, past, 'sat')}</div><div class="wc-split-line"><span class="wc-day-lbl">Sun</span>${wcOccCell(ws, rec, past, 'sun')}</div>`
+      : wcOccCell(ws, rec, past, '')}</td>
     <td class="wc-actions">${anyone && !past ? `<button class="btn btn-sm" onclick="sendWeekendCoverReminder('${ws}', this)">Send reminder</button>` : ''}</td>
     <td class="wc-meta">${meta}</td>
   </tr>`;
@@ -8985,7 +8994,10 @@ function renderWeekendCover() {
 
 function applyWeekendCoverResult(res) {
   const i = weekendCover.findIndex(x => x.weekStart === res.weekStart);
-  const rec = wcNormalise({ weekStart: res.weekStart, worker: res.worker || '', split: !!res.split, satWorker: res.satWorker || '', sunWorker: res.sunWorker || '', updatedBy: res.updatedBy || officeUserName(), updatedAt: res.updatedAt || new Date().toISOString(), occupied: i > -1 ? weekendCover[i].occupied : [] });
+  const prevSat = i > -1 ? weekendCover[i].occupied || [] : [], prevSun = i > -1 ? weekendCover[i].occupiedSun || [] : [];
+  // Splitting keeps the list as Saturday's; joining the days puts both together (the server does the same)
+  const occupied = res.split ? prevSat : prevSat.concat(prevSun.filter(p => !prevSat.includes(p)));
+  const rec = wcNormalise({ weekStart: res.weekStart, worker: res.worker || '', split: !!res.split, satWorker: res.satWorker || '', sunWorker: res.sunWorker || '', updatedBy: res.updatedBy || officeUserName(), updatedAt: res.updatedAt || new Date().toISOString(), occupied, occupiedSun: res.split ? prevSun : [] });
   if (i > -1) weekendCover[i] = rec; else weekendCover.push(rec);
   const removed = new Set(res.removedIds || []);
   const mon = new Date(res.weekStart + 'T00:00:00');
@@ -9012,52 +9024,58 @@ function wcAffected(weekStart, satWorker, sunWorker) {
 }
 
 // Occupied properties: chips that can be taken off, plus a box to add more from the property list.
-function wcOccCell(ws, rec, past) {
-  const occ = rec ? rec.occupied || [] : [];
-  const chips = occ.map(p => `<span class="wc-chip">${escWO(propLabel(p, 40))}${past ? '' : `<button type="button" title="Remove" onclick="wcOccRemove('${ws}', ${escWO(JSON.stringify(p))})">×</button>`}</span>`).join('');
+// day: '' for the whole weekend, or 'sat' / 'sun' when the days are split ('sat' uses the whole-weekend list).
+function wcOccOf(rec, day) { return rec ? (day === 'sun' ? rec.occupiedSun : rec.occupied) || [] : []; }
+function wcOccCell(ws, rec, past, day) {
+  const occ = wcOccOf(rec, day);
+  const chips = occ.map(p => `<span class="wc-chip">${escWO(propLabel(p, 40))}${past ? '' : `<button type="button" title="Remove" onclick="wcOccRemove('${ws}', ${escWO(JSON.stringify(p))}, '${day}')">×</button>`}</span>`).join('');
   if (past) return chips || '<span class="text-muted">—</span>';
-  return `<div class="wc-chips">${chips}<input class="wc-occ-input" list="wc-prop-list" placeholder="+ Add property" autocomplete="off"
-    onchange="wcOccAdd('${ws}', this)" onkeydown="if (event.key === 'Enter') { event.preventDefault(); wcOccAdd('${ws}', this); }"></div>`;
+  return `<div class="wc-chips">${chips}<input class="wc-occ-input" data-day="${day}" list="wc-prop-list" placeholder="+ Add property" autocomplete="off"
+    onchange="wcOccAdd('${ws}', this, '${day}')" onkeydown="if (event.key === 'Enter') { event.preventDefault(); wcOccAdd('${ws}', this, '${day}'); }"></div>`;
 }
-function wcOccAdd(ws, inp) {
+function wcOccAdd(ws, inp, day) {
   const v = inp.value.trim();
   if (!v) return;
   const hit = locationsAll.find(p => p.name.toLowerCase() === v.toLowerCase());
   if (!hit) { alert('Pick a property from the list.'); return; }
-  const rec = wcFor(ws);
-  const occ = rec ? (rec.occupied || []).slice() : [];
+  const occ = wcOccOf(wcFor(ws), day).slice();
   inp.value = '';
   if (occ.includes(hit.name)) return;
   occ.push(hit.name);
-  saveWeekendOccupied(ws, occ);
+  saveWeekendOccupied(ws, occ, day);
 }
-function wcOccRemove(ws, name) {
-  const rec = wcFor(ws);
-  saveWeekendOccupied(ws, (rec ? rec.occupied || [] : []).filter(p => p !== name));
+function wcOccRemove(ws, name, day) {
+  saveWeekendOccupied(ws, wcOccOf(wcFor(ws), day).filter(p => p !== name), day);
 }
 // One save at a time per weekend, always sending the latest list, so quick adds can't
 // overwrite each other or arrive at the server out of order.
 const wcOccSaving = {};
-async function saveWeekendOccupied(ws, list) {
+async function saveWeekendOccupied(ws, list, day) {
+  day = day || '';
   if (!navigator.onLine || !SCRIPT_URL) { alert('You need to be online to change the occupied properties'); return; }
   let rec = wcFor(ws);
   if (!rec) { rec = wcNormalise({ weekStart: ws, worker: '', split: false, occupied: [] }); weekendCover.push(rec); }
-  const st = wcOccSaving[ws] || (wcOccSaving[ws] = { busy: false, saved: rec.occupied.slice() });
-  rec.occupied = list.slice();
+  const field = day === 'sun' ? 'occupiedSun' : 'occupied';
+  const key = ws + (day === 'sun' ? 'sun' : '');
+  const st = wcOccSaving[key] || (wcOccSaving[key] = { busy: false, saved: rec[field].slice() });
+  rec[field] = list.slice();
   renderWeekendCover();
-  const i = document.querySelector(`tr[data-week="${ws}"] .wc-occ-input`); if (i) i.focus();
+  const i = document.querySelector(`tr[data-week="${ws}"] .wc-occ-input[data-day="${day}"]`); if (i) i.focus();
   if (st.busy) return;
   st.busy = true;
   try {
     for (;;) {
-      const send = rec.occupied.slice();
-      const res = await api('setWeekendOccupied', { weekStart: ws, properties: send, performedBy: officeUserName() });
+      const cur = wcFor(ws) || rec;
+      const send = cur[field].slice();
+      const res = await api('setWeekendOccupied', { weekStart: ws, properties: send, day, performedBy: officeUserName() });
       if (!res || !Array.isArray(res.occupied)) throw new Error((res && res.error) || 'The Apps Script is still running the previous version — publish a new deployment version and try again.');
+      if (day === 'sun' && res.day !== 'sun') throw new Error('The Apps Script is still running the previous version — publish a new deployment version and try again.');
       st.saved = res.occupied.slice();
-      if (rec.occupied.join('|') === send.join('|')) break;
+      if ((wcFor(ws) || rec)[field].join('|') === send.join('|')) break;
     }
   } catch (err) {
-    rec.occupied = st.saved.slice();
+    rec = wcFor(ws) || rec;
+    rec[field] = st.saved.slice();
     renderWeekendCover();
     alert('Could not save the occupied properties: ' + (err.message || err));
   } finally {
@@ -9079,10 +9097,11 @@ function renderWorkerWCBanner() {
   const me = wcMyWeekend();
   if (!me) { el.style.display = 'none'; el.innerHTML = ''; return; }
   const dayText = me.days.map(d => (d === 'sat' ? 'Sat ' + fmtShortDate(localDateStr(addDaysLocal(me.mon, 5))) : 'Sun ' + fmtShortDate(localDateStr(addDaysLocal(me.mon, 6))))).join(' & ');
-  const occ = me.rec.occupied || [];
-  el.innerHTML = `<div class="wcb-title">You're on weekend cover · ${escWO(dayText)}</div>
-    <div class="wcb-label">Occupied properties</div>
-    <div class="wcb-list">${occ.length ? occ.map(p => `<span class="wcb-chip">${escWO(propLabel(p, 40))}</span>`).join('') : '<span class="wcb-none">None set yet</span>'}</div>`;
+  const chips = occ => `<div class="wcb-list">${occ.length ? occ.map(p => `<span class="wcb-chip">${escWO(propLabel(p, 40))}</span>`).join('') : '<span class="wcb-none">None set yet</span>'}</div>`;
+  const lists = me.rec.split
+    ? me.days.map(d => `<div class="wcb-label">Occupied properties · ${d === 'sat' ? 'Saturday' : 'Sunday'}</div>${chips(wcOccOf(me.rec, d))}`).join('')
+    : `<div class="wcb-label">Occupied properties</div>${chips(me.rec.occupied || [])}`;
+  el.innerHTML = `<div class="wcb-title">You're on weekend cover · ${escWO(dayText)}</div>${lists}`;
   el.style.display = '';
 }
 
@@ -10268,7 +10287,8 @@ function renderWorkerWeek() {
       let cells;
       if (it.type === 'status') {
         const c = statusColor(it.status);
-        const occ = it.status === WEEKEND_COVER_STATUS ? ((wcFor(localDateStr(mondayOf(d))) || {}).occupied || []) : [];
+        const wcRec = it.status === WEEKEND_COVER_STATUS ? wcFor(localDateStr(mondayOf(d))) : null;
+        const occ = wcRec ? wcOccOf(wcRec, wcRec.split && d.getDay() === 0 ? 'sun' : 'sat') : [];
         cells = `<td class="wk-status-cell" colspan="${COLS}" style="background:${escWO(c)};color:${textOn(c)};">${escWO(it.status)}${it.note ? ` <span style="font-weight:400;font-style:italic;">— ${escWO(it.note)}</span>` : ''}${occ.length ? `<div class="wk-occ">Occupied: ${occ.map(p => escWO(propLabel(p, 40))).join(', ')}</div>` : ''}</td>`;
       } else if (it.type === 'note') {
         cells = `<td class="wk-desc" colspan="3">${escWO(it.note)}</td><td></td><td></td>`;
