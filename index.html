@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- BUILD MARKER: NB-214 (OT Summary: saved row order, new workers added at the bottom) -->
+<!-- BUILD MARKER: NB-215 (Overtime at an overseas property is always Overseas Overtime, never Weekend Cover) -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>TEST · Timesheet App</title>
@@ -6520,14 +6520,16 @@ function jobPayType(jobId) {
 function otCategoryFor(worker, date, startTime, property, jobId) {
   const pay = jobPayType(jobId);
   if (pay) return allowanceCategory(pay, property);
+  // Weekend Cover is UK only: overtime at an overseas property is always Overseas Overtime
+  if (isOverseas(property)) return 'Overseas Overtime';
   const ds = normaliseDate(date);
   if (otInCoverWindow(worker, ds, otTimeToMinutes(startTime || '12:00'))) return 'Weekend Cover';
-  if (isOverseas(property)) return 'Overseas Overtime';
   return 'Overtime';
 }
 function otCategory(o) {
   if (typeof otCatPending !== 'undefined' && otCatPending[o.id]) return otCatPending[o.id];
   if (OT_ALLOWANCE_TYPES.includes(o.category)) return allowanceCategory(o.category, o.property);
+  if (o.category === 'Weekend Cover' && isOverseas(o.property)) return 'Overseas Overtime';
   if (OT_CATEGORIES.includes(o.category)) return o.category;
   return otCategoryFor(o.worker, o.date, String(o.timeRange || '').split(/\s*[–-]\s*/)[0], o.property, o.jobId);
 }
@@ -6864,7 +6866,7 @@ function renderOvertimeTab() {
       <td rowspan="${rowspan}" style="padding:6px 10px;font-size:12px;color:var(--color-text-secondary);vertical-align:top;">${propLabel(property, 35)}</td>
       <td rowspan="${rowspan}" style="padding:6px 10px;font-size:12px;color:var(--color-text-secondary);vertical-align:top;">${desc}</td>
       <td rowspan="${rowspan}" style="padding:6px 10px;font-size:12px;font-weight:500;text-align:center;vertical-align:top;">${o.hours}h</td>
-      <td rowspan="${rowspan}" style="padding:6px 10px;font-size:12px;vertical-align:top;">${isDeclined ? escWO(otCategory(o)) : `<label class="ot-cat-pick${otCatPending[o.id] ? ' saving' : ''}"><span>${escWO(otCategory(o))}</span><select onchange="setOTCategoryUI('${o.id}', this)"${otCatPending[o.id] ? ' disabled' : ''}>${OT_CATEGORIES.map(c => `<option value="${c}" ${c === otCategory(o) ? 'selected' : ''}>${c}</option>`).join('')}</select></label>`}</td>`;
+      <td rowspan="${rowspan}" style="padding:6px 10px;font-size:12px;vertical-align:top;">${isDeclined ? escWO(otCategory(o)) : `<label class="ot-cat-pick${otCatPending[o.id] ? ' saving' : ''}"><span>${escWO(otCategory(o))}</span><select onchange="setOTCategoryUI('${o.id}', this)"${otCatPending[o.id] ? ' disabled' : ''}>${OT_CATEGORIES.filter(c => !(c === 'Weekend Cover' && isOverseas(o.property))).map(c => `<option value="${c}" ${c === otCategory(o) ? 'selected' : ''}>${c}</option>`).join('')}</select></label>`}</td>`;
 
     const submittedCell = `<td rowspan="${rowspan}" style="padding:6px 10px;font-size:11px;color:var(--color-text-secondary);vertical-align:top;">${o.submittedAt ? new Date(o.submittedAt).toLocaleString('en-GB',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}) : ''}</td>`;
 
