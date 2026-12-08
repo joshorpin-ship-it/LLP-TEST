@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- BUILD MARKER: NB-217 (Schedule: Change days for a WO slot) -->
+<!-- BUILD MARKER: NB-218 (Schedule: Change days applies without a confirm) -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>TEST · Timesheet App</title>
@@ -9875,19 +9875,7 @@ function schedApplyDays() {
   const removed = have.filter(d => !want.includes(d)), added = want.filter(d => !have.includes(d));
   if (!removed.length && !added.length) { schedDaysToggle(); return; }
   const dayName = ds => { const d = new Date(ds + 'T00:00:00'); return SCHED_DAY_NAMES[(d.getDay() + 6) % 7].slice(0, 3) + ' ' + d.getDate(); };
-  const ini = workerInitials(cur.worker) || cur.worker;
   const loggedOn = (worker, ds) => entries.filter(e => String(e.worker || '').trim() === worker && normaliseDate(e.date) === ds && String(e.jobId) === String(cur.jobId)).reduce((t, e) => t + (parseFloat(e.hours) || 0), 0);
-  const loggedDays = removed.filter(d => loggedOn(cur.worker, d) > 0);
-  let msg = 'Change ' + cur.jobId + ' for ' + ini + ' from ' + (have.map(dayName).join(', ') || '—') + ' to ' + want.map(dayName).join(', ') + '?';
-  if (loggedDays.length) msg += '\n\n' + ini + ' has already logged hours on it on ' + loggedDays.map(dayName).join(', ') + '. Those hours stay on their timesheet and show as Off-Schedule Work.';
-  const pairsN = Math.min(removed.length, added.length);
-  const partners = x => schedule.filter(o => x.linkId && o.linkId === x.linkId && o.date === x.date && o.id !== x.id).map(o => workerInitials(o.worker) || o.worker);
-  removed.forEach((d, i) => {
-    const x = slots.find(y => y.date === d), who = x ? partners(x) : [];
-    if (!who.length) return;
-    msg += '\n\n' + dayName(d) + ' was a meet-up with ' + who.join(', ') + (i < pairsN ? ': their slot moves to ' + dayName(added[i]) + ' too.' : ': they keep their slot that day.');
-  });
-  if (!confirm(msg)) return;
   const items = [], previous = [], deleteIds = [];
   const nextSort = (worker, ds) => schedule.filter(x => x.worker === worker && x.date === ds).reduce((m, x) => Math.max(m, parseFloat(x.sort) || 0), 0) + 1 + items.filter(x => x.worker === worker && x.date === ds).length;
   const hideIfLogged = (worker, ds) => {
