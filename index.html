@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- BUILD MARKER: NB-210 (Worker saves queued before they are sent, so a closed app can't lose one) -->
+<!-- BUILD MARKER: NB-212 (Overtime: OT Summary export, hours per worker by rate and category) -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>TEST · Timesheet App</title>
@@ -1583,6 +1583,7 @@ body.ss-lifting { padding-bottom: 75vh; }
               <button class="btn btn-primary btn-sm" onclick="exportOvertimeXLSX()">↓ Export XLSX</button>
               <button class="btn btn-sm" onclick="exportOvertimeRateReport()" style="margin-left:6px;">↓ Rate Report</button>
               <button class="btn btn-sm" onclick="exportOvertimePayroll()" style="margin-left:6px;">↓ Payroll</button>
+              <button class="btn btn-sm" onclick="exportOvertimeSummary()" style="margin-left:6px;">↓ OT Summary</button>
             </div>
           </div>
           <div style="padding:0 1rem;display:grid;grid-template-columns:1fr 1fr auto;gap:10px;align-items:end;margin-bottom:1rem;">
@@ -7803,6 +7804,83 @@ async function exportOvertimeRateReport() {
   URL.revokeObjectURL(a.href);
 }
 
+
+// OT summary: total approved hours per worker, per rate (OT15 = 1.5x, OT20 = 2.0x) and per
+// category column, laid out to copy and paste into the monthly OT sheet. No pay rates are used.
+const OT_SUMMARY_COLS = {
+  'Overtime': 'C', 'Weekend Cover': 'D', 'UK AFH': 'E', 'UK AFH Standby': 'E',
+  'Overseas Overtime': 'G', 'Overseas AFH Standby': 'H', 'Overseas AFH': 'I'
+};
+function otRateCode(rate) {
+  const t = Math.round(rate * 100) / 10;
+  return 'OT' + (Number.isInteger(t) ? String(t).padStart(2, '0') : String(t));
+}
+async function exportOvertimeSummary() {
+  try { await loadExcelJS(); } catch (e) { alert(e.message); return; }
+  const fromVal = document.getElementById('ot-date-from')?.value || '';
+  const toVal = document.getElementById('ot-date-to')?.value || '';
+  const approved = overtimeRequests.filter(o => o.status === 'approved' && (!fromVal || normaliseDate(o.date) >= fromVal) && (!toVal || normaliseDate(o.date) <= toVal));
+  if (!approved.length) { alert('No approved overtime in the selected dates.'); return; }
+  const ds = approved.map(o => normaliseDate(o.date)).sort();
+  const from = fromVal || ds[0], to = toVal || ds[ds.length - 1];
+
+  // hours[worker][rate][column]
+  const hours = {};
+  approved.forEach(o => {
+    const col = OT_SUMMARY_COLS[otCategory(o)] || 'C';
+    getOTSegments(o).forEach(seg => {
+      const h = otSegDuration(seg), rate = parseFloat(seg.rate);
+      if (!h || !(rate > 0)) return;
+      const w = hours[o.worker] = hours[o.worker] || {};
+      const rr = w[rate] = w[rate] || {};
+      rr[col] = (rr[col] || 0) + h;
+    });
+  });
+  const names = workers.filter(w => w.active !== false && w.active !== 'FALSE').map(w => w.name);
+  Object.keys(hours).forEach(n => { if (!names.includes(n)) names.push(n); });
+
+  const months = ['JANUARY', 'FEBRUARY', 'MARCH', 'APRIL', 'MAY', 'JUNE', 'JULY', 'AUGUST', 'SEPTEMBER', 'OCTOBER', 'NOVEMBER', 'DECEMBER'];
+  const sameMonth = from.slice(0, 7) === to.slice(0, 7);
+  const title = sameMonth ? months[+from.slice(5, 7) - 1] : from.split('-').reverse().join('/') + ' to ' + to.split('-').reverse().join('/');
+
+  const wb = new ExcelJS.Workbook();
+  wb.creator = 'Timesheet App';
+  const sh = wb.addWorksheet('OT Summary');
+  sh.columns = [{ width: 22 }, { width: 7 }, { width: 10 }, { width: 10 }, { width: 10 }, { width: 3 }, { width: 10 }, { width: 10 }, { width: 10 }];
+  const thin = { style: 'thin' };
+  const box = { top: thin, bottom: thin, left: thin, right: thin };
+  const grey = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE7E6E6' } };
+  const bold = { bold: true, size: 10 };
+  const put = (ref, v, st) => { const c = sh.getCell(ref); if (v !== undefined) c.value = v; Object.assign(c, st || {}); return c; };
+  put('A1', title, { font: { bold: true, size: 12 } });
+  sh.mergeCells('C1:E1'); put('C1', 'UK', { font: bold, alignment: { horizontal: 'center' }, fill: grey, border: box });
+  sh.mergeCells('G1:I1'); put('G1', 'OVERSEAS', { font: bold, alignment: { horizontal: 'center' }, fill: grey, border: box });
+  [['C2', 'OVERTIME'], ['D2', 'COVER'], ['E2', 'AFH'], ['G2', 'OVERTIME'], ['H2', 'STANDBY'], ['I2', 'AFH']].forEach(([ref, t]) => put(ref, t, { font: bold, alignment: { horizontal: 'center' }, border: box }));
+  put('A3', 'NAME', { font: bold, fill: grey, border: box });
+  put('B3', 'RATE', { font: bold, border: box });
+  ['C', 'D', 'E', 'G', 'H', 'I'].forEach(c => put(c + '3', 'HRS', { font: bold, alignment: { horizontal: 'right' }, border: box }));
+  let r = 4;
+  names.forEach(name => {
+    const w = hours[name] || {};
+    const rates = [1.5, 2].concat(Object.keys(w).map(Number).filter(x => x !== 1.5 && x !== 2).sort((a, b) => a - b));
+    rates.forEach((rate, k) => {
+      put('A' + r, k === 0 ? name : '', { font: { size: 10 }, fill: grey, border: box });
+      put('B' + r, otRateCode(rate), { font: { size: 10 }, border: box });
+      ['C', 'D', 'E', 'G', 'H', 'I'].forEach(c => {
+        const v = w[rate] && w[rate][c];
+        put(c + r, v ? Math.round(v * 100) / 100 : null, { font: { size: 10 }, alignment: { horizontal: 'right' }, border: box });
+      });
+      r++;
+    });
+  });
+  sh.views = [{ state: 'frozen', ySplit: 3 }];
+  const buffer = await wb.xlsx.writeBuffer();
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+  a.download = `Overtime_Summary_${from}_to_${to}.xlsx`;
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  URL.revokeObjectURL(a.href);
+}
 
 // Payroll export: one sheet per worker, one row per day, approved overtime hours
 // placed by category and rate (UK: OT, Weekend Cover, AFH; Overseas: OT, Standby, AFH).
