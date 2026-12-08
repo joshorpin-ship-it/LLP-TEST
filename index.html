@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- BUILD MARKER: NB-209 (Raise WO from the schedule in the background: slot saved once the number arrives) -->
+<!-- BUILD MARKER: NB-210 (Worker saves queued before they are sent, so a closed app can't lose one) -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>TEST · Timesheet App</title>
@@ -2452,7 +2452,9 @@ function queueItemMine(q) {
   return !w || w === currentWorker;
 }
 function myQueuedItems() { return syncQueue.filter(queueItemMine); }
-function myWaitingItems() { return myQueuedItems().filter(q => !q.failed); }
+// Saves being sent right now are already in the queue (so a closed app can't lose them) but aren't "waiting"
+const queueInflight = new Set();
+function myWaitingItems() { return myQueuedItems().filter(q => !q.failed && !queueInflight.has(q._qid)); }
 function myRefusedItems() { return myQueuedItems().filter(q => q.failed); }
 // A firm "no" from the server (not a lost connection, a slow Google or a busy sheet) won't change by retrying
 function isRefusal(e) {
@@ -2540,17 +2542,22 @@ function queueOrSend(action, payload) {
   if (previewWorker) { alert("This is a read-only view of " + previewWorker + "'s screen — nothing can be saved here."); return Promise.resolve({ synced: false, blocked: true }); }
   return new Promise(async (resolve) => {
     let sendErr = null;
-    if (SCRIPT_URL && navigator.onLine) {
-      try {
-        const result = await api(action, payload);
-        resolve({ synced: true, result });
-        return;
-      } catch (e) { sendErr = e; /* fall through to queue */ }
-    }
+    // Queued before it is sent: if the app is closed mid-save it is sent again next time
     const item = { action, payload, _qid: Date.now() + Math.random(), by: queueOwner() };
-    if (sendErr && isRefusal(sendErr)) { item.failed = sendErr.message; item.failedAt = Date.now(); }
     syncQueue.push(item);
     saveQueue();
+    if (SCRIPT_URL && navigator.onLine) {
+      queueInflight.add(item._qid);
+      try {
+        const result = await api(action, payload);
+        syncQueue = syncQueue.filter(q => q._qid !== item._qid);
+        saveQueue();
+        resolve({ synced: true, result });
+        return;
+      } catch (e) { sendErr = e; /* stays queued */ }
+      finally { queueInflight.delete(item._qid); }
+    }
+    if (sendErr && isRefusal(sendErr)) { item.failed = sendErr.message; item.failedAt = Date.now(); saveQueue(); }
     if (item.failed) showQueueStatus();
     resolve({ synced: false, refused: item.failed || '' });
   });
