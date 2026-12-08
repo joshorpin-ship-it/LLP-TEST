@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- BUILD MARKER: NB-212 (Overtime: OT Summary export, hours per worker by rate and category) -->
+<!-- BUILD MARKER: NB-214 (OT Summary: saved row order, new workers added at the bottom) -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>TEST · Timesheet App</title>
@@ -7811,6 +7811,7 @@ const OT_SUMMARY_COLS = {
   'Overtime': 'C', 'Weekend Cover': 'D', 'UK AFH': 'E', 'UK AFH Standby': 'E',
   'Overseas Overtime': 'G', 'Overseas AFH Standby': 'H', 'Overseas AFH': 'I'
 };
+var otSummaryOrder = [];
 function otRateCode(rate) {
   const t = Math.round(rate * 100) / 10;
   return 'OT' + (Number.isInteger(t) ? String(t).padStart(2, '0') : String(t));
@@ -7836,8 +7837,20 @@ async function exportOvertimeSummary() {
       rr[col] = (rr[col] || 0) + h;
     });
   });
-  const names = workers.filter(w => w.active !== false && w.active !== 'FALSE').map(w => w.name);
-  Object.keys(hours).forEach(n => { if (!names.includes(n)) names.push(n); });
+  // Same rows every time: active workers apart from Comms Managers (no overtime to approve), plus
+  // anyone else with approved hours in the period, in the saved order. The first export saves them
+  // in surname order (as the monthly sheet); anyone new after that goes on the end.
+  const surname = n => String(n).trim().split(/\s+/).slice(-1)[0].toLowerCase();
+  const bySurname = (a, b) => surname(a).localeCompare(surname(b), 'en', { sensitivity: 'base' }) || a.localeCompare(b);
+  const wanted = workers.filter(w => w.active !== false && w.active !== 'FALSE' && String(w.team || '') !== 'Comms Manager').map(w => w.name);
+  Object.keys(hours).forEach(n => { if (!wanted.includes(n)) wanted.push(n); });
+  const saved = Array.isArray(otSummaryOrder) ? otSummaryOrder : [];
+  const added = wanted.filter(n => !saved.includes(n)).sort(bySurname);
+  const names = saved.filter(n => wanted.includes(n)).concat(added);
+  if (added.length) {
+    otSummaryOrder = saved.concat(added);
+    api('saveOTSummaryOrder', { names: added }).then(res => { if (res && Array.isArray(res.order)) otSummaryOrder = res.order; }, () => {});
+  }
 
   const months = ['JANUARY', 'FEBRUARY', 'MARCH', 'APRIL', 'MAY', 'JUNE', 'JULY', 'AUGUST', 'SEPTEMBER', 'OCTOBER', 'NOVEMBER', 'DECEMBER'];
   const sameMonth = from.slice(0, 7) === to.slice(0, 7);
@@ -7860,19 +7873,26 @@ async function exportOvertimeSummary() {
   put('B3', 'RATE', { font: bold, border: box });
   ['C', 'D', 'E', 'G', 'H', 'I'].forEach(c => put(c + '3', 'HRS', { font: bold, alignment: { horizontal: 'right' }, border: box }));
   let r = 4;
-  names.forEach(name => {
-    const w = hours[name] || {};
-    const rates = [1.5, 2].concat(Object.keys(w).map(Number).filter(x => x !== 1.5 && x !== 2).sort((a, b) => a - b));
-    rates.forEach((rate, k) => {
-      put('A' + r, k === 0 ? name : '', { font: { size: 10 }, fill: grey, border: box });
-      put('B' + r, otRateCode(rate), { font: { size: 10 }, border: box });
-      ['C', 'D', 'E', 'G', 'H', 'I'].forEach(c => {
-        const v = w[rate] && w[rate][c];
-        put(c + r, v ? Math.round(v * 100) / 100 : null, { font: { size: 10 }, alignment: { horizontal: 'right' }, border: box });
-      });
-      r++;
+  const row = (name, rate, w) => {
+    put('A' + r, name, { font: { size: 10 }, fill: grey, border: box });
+    put('B' + r, otRateCode(rate), { font: { size: 10 }, border: box });
+    ['C', 'D', 'E', 'G', 'H', 'I'].forEach(c => {
+      const v = w[rate] && w[rate][c];
+      put(c + r, v ? Math.round(v * 100) / 100 : null, { font: { size: 10 }, alignment: { horizontal: 'right' }, border: box });
     });
-  });
+    r++;
+  };
+  // Two rows per worker, always: OT15 then OT20
+  names.forEach(name => { const w = hours[name] || {}; row(name, 1.5, w); row('', 2, w); });
+  // Any other rate goes in a separate block underneath, so the main rows never move
+  const others = [];
+  names.forEach(name => { const w = hours[name] || {}; Object.keys(w).map(Number).filter(x => x !== 1.5 && x !== 2).sort((a, b) => a - b).forEach(rate => others.push([name, rate, w])); });
+  if (others.length) {
+    r += 1;
+    put('A' + r, 'OTHER RATES', { font: bold });
+    r++;
+    others.forEach(([name, rate, w]) => row(name, rate, w));
+  }
   sh.views = [{ state: 'frozen', ySplit: 3 }];
   const buffer = await wb.xlsx.writeBuffer();
   const a = document.createElement('a');
@@ -9250,6 +9270,7 @@ function setScheduleFromData(data) {
   }
   if (Array.isArray(data.scheduleStatuses)) scheduleStatuses = data.scheduleStatuses;
   if (Array.isArray(data.teamSchedule)) { teamSchedule = data.teamSchedule; teamScheduleWorkers = data.teamScheduleWorkers || []; }
+  if (Array.isArray(data.otSummaryOrder)) otSummaryOrder = data.otSummaryOrder;
   setWeekendCoverFromData(data);
   const wcTab = document.getElementById('office-tab-weekendcover');
   if (wcTab && wcTab.style.display === 'block') renderWeekendCover();
