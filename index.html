@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- BUILD MARKER: NB-218 (Schedule: Change days applies without a confirm) -->
+<!-- BUILD MARKER: NB-219 (Older weeks loading no longer pulls the schedule back to the week that asked) -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>TEST · Timesheet App</title>
@@ -9431,7 +9431,8 @@ function renderScheduleInto(o) {
   document.getElementById(o.rangeId).textContent = shortDot(start) + ' to ' + shortDot(lastDay);
   document.getElementById(o.legendId).innerHTML = scheduleStatuses.map(st =>
     `<span class="sched-pill" style="background:${escWO(st.color)};color:${textOn(st.color)};">${escWO(st.name)}</span>`).join('');
-  if (loadHistory(localDateStr(start), true, () => renderScheduleInto(o))) {
+  // Once older weeks arrive, redraw whatever week is showing then, not the week that asked
+  if (loadHistory(localDateStr(start), true, () => { if (o.gridId === 'sched-grid') renderScheduleGrid(); })) {
     document.getElementById(o.rangeId).textContent += ' (loading older week...)';
   }
   const ops = scheduleOps();
