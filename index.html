@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- BUILD MARKER: NB-219 (Older weeks loading no longer pulls the schedule back to the week that asked) -->
+<!-- BUILD MARKER: NB-220 (Older weeks: stay on the chosen week with "Loading this week", one combined load, one redraw) -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>TEST · Timesheet App</title>
@@ -9416,6 +9416,7 @@ function schedJobText(it) {
 function schedShiftWeek(n) { schedWeekStart = addDaysLocal(schedWeekStart || mondayOf(new Date()), 7 * n); renderScheduleGrid(); }
 function schedGoToday() { schedWeekStart = mondayOf(new Date()); renderScheduleGrid(); }
 
+function schedHistoryDone() { if (document.getElementById('sched-grid')) renderScheduleGrid(); }
 function renderScheduleGrid() {
   if (!schedWeekStart) schedWeekStart = mondayOf(new Date());
   renderScheduleInto({ start: schedWeekStart, gridId: 'sched-grid', titleId: 'sched-week-title', rangeId: 'sched-week-range', legendId: 'sched-legend', readOnly: false });
@@ -9431,9 +9432,11 @@ function renderScheduleInto(o) {
   document.getElementById(o.rangeId).textContent = shortDot(start) + ' to ' + shortDot(lastDay);
   document.getElementById(o.legendId).innerHTML = scheduleStatuses.map(st =>
     `<span class="sched-pill" style="background:${escWO(st.color)};color:${textOn(st.color)};">${escWO(st.name)}</span>`).join('');
-  // Once older weeks arrive, redraw whatever week is showing then, not the week that asked
-  if (loadHistory(localDateStr(start), true, () => { if (o.gridId === 'sched-grid') renderScheduleGrid(); })) {
-    document.getElementById(o.rangeId).textContent += ' (loading older week...)';
+  // Older week not loaded yet: say so and wait, then redraw whatever week is showing by then
+  if (loadHistory(localDateStr(start), true, schedHistoryDone)) {
+    document.getElementById(o.rangeId).textContent += ' (loading...)';
+    document.getElementById(o.gridId).innerHTML = '<tr><td style="padding:24px;color:var(--color-text-secondary);">Loading this week…</td></tr>';
+    return;
   }
   const ops = scheduleOps();
   if (!ops.length) { document.getElementById(o.gridId).innerHTML = '<tr><td style="padding:12px;">No active workers.</td></tr>'; return; }
@@ -10345,8 +10348,9 @@ function renderWorkerWeek() {
   const today = localDateStr(new Date());
   document.getElementById('wk-week-title').textContent = 'Week ' + isoWeekNumber(start);
   const wkDays = schedDaysForWeek(start, [currentWorker]);
-  document.getElementById('wk-week-range').textContent = shortDot(start) + ' to ' + shortDot(wkDays[wkDays.length - 1])
-    + (loadHistory(localDateStr(start), true, renderWorkerWeek) ? ' (loading...)' : '');
+  const wkLoading = loadHistory(localDateStr(start), true, renderWorkerWeek);
+  document.getElementById('wk-week-range').textContent = shortDot(start) + ' to ' + shortDot(wkDays[wkDays.length - 1]) + (wkLoading ? ' (loading...)' : '');
+  if (wkLoading) { document.getElementById('wk-days').innerHTML = '<p class="text-muted" style="padding:16px;">Loading this week…</p>'; return; }
   const COLS = 5;
   const target = workerDailyHours(currentWorker);
   let rows = '';
@@ -10946,6 +10950,11 @@ let histEntriesFrom = '', histScheduleFrom = '';   // earliest date loaded so fa
 let preWindowHours = {}, preWindowMine = {};       // all-time hours before the window, per job
 const historyJobsLoaded = new Set();
 let historyLoading = null, historyFailedAt = 0;
+// While a load is running, further requests just widen what is wanted next; the screens that
+// asked are redrawn once, when everything they need has arrived.
+let historyWant = null;
+const historyAfter = new Set();
+const wkApprHistDone = {};
 
 function normEntry_(e) {
   return {
@@ -11022,27 +11031,41 @@ function historyNeeded(from, withSchedule) {
 function loadHistory(from, withSchedule, after) {
   if (!historyNeeded(from, withSchedule)) return false;
   if (Date.now() - historyFailedAt < 30000 && !historyLoading) return false;
-  if (historyLoading) { historyLoading.then(() => { if (historyNeeded(from, withSchedule)) loadHistory(from, withSchedule, after); else if (after) after(); }); return true; }
+  if (after) historyAfter.add(after);
+  if (historyLoading) {
+    historyWant = { from: historyWant && historyWant.from < from ? historyWant.from : from, schedule: !!(withSchedule || (historyWant && historyWant.schedule)) };
+    return true;
+  }
+  historyFetch_(from, !!withSchedule);
+  return true;
+}
+function historyFetch_(from, withSchedule) {
   const eTo = histEntriesFrom, sTo = histScheduleFrom, hSession = workerSession;
   const lowest = [eTo, withSchedule ? sTo : ''].filter(Boolean).sort().pop();
   const td = new Date(lowest + 'T12:00:00'); td.setDate(td.getDate() - 1);
   const to = localDateStr(td);
-  historyLoading = api('getHistory', { from: from, to: to, schedule: !!withSchedule })
+  let ok = false;
+  historyLoading = api('getHistory', { from: from, to: to, schedule: withSchedule })
     .then(data => {
       if (hSession !== workerSession) return;
-      if (!data || !data.success) historyFailedAt = Date.now();
-      if (data && data.success) {
-        mergeHistory_(data);
-        if (!histEntriesFrom || from < histEntriesFrom) {
-          // entries between `to` and the old edge were already loaded, so the edge just moves back
-          histEntriesFrom = from;
-        }
-        if (withSchedule && (!histScheduleFrom || from < histScheduleFrom)) histScheduleFrom = from;
-      }
+      if (!data || !data.success) { historyFailedAt = Date.now(); return; }
+      ok = true;
+      mergeHistory_(data);
+      // entries between `to` and the old edge were already loaded, so the edge just moves back
+      if (!histEntriesFrom || from < histEntriesFrom) histEntriesFrom = from;
+      if (withSchedule && (!histScheduleFrom || from < histScheduleFrom)) histScheduleFrom = from;
     })
     .catch(err => { historyFailedAt = Date.now(); console.warn('Could not load older weeks', err); })
-    .then(() => { if (hSession !== workerSession) return; historyLoading = null; if (after) after(); });
-  return true;
+    .then(() => {
+      if (hSession !== workerSession) { historyLoading = null; historyWant = null; historyAfter.clear(); return; }
+      historyLoading = null;
+      const want = historyWant;
+      historyWant = null;
+      if (ok && want && historyNeeded(want.from, want.schedule)) { historyFetch_(want.from, want.schedule); return; }
+      const after = Array.from(historyAfter);
+      historyAfter.clear();
+      after.forEach(f => { try { f(); } catch (e) { console.warn(e); } });
+    });
 }
 
 // A job's full history (job expansion table)
@@ -12142,7 +12165,8 @@ function renderWeekApprovalsTab(targetId) {
   }
 
   const oldestWc = normaliseDate(pending[0].weekStart);
-  const loadingOld = loadHistory(oldestWc, false, () => renderWeekApprovalsTab(targetId));
+  const key = targetId || '';
+  const loadingOld = loadHistory(oldestWc, false, wkApprHistDone[key] || (wkApprHistDone[key] = () => renderWeekApprovalsTab(targetId)));
   el.innerHTML = (loadingOld ? historyNote(oldestWc) : '') + pending.map(sub => {
     const wc = normaliseDate(sub.weekStart);
     const weekEntries = entries.filter(e => e.worker === sub.worker && !e.isOvertime && (() => {
