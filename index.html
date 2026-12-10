@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- BUILD MARKER: NB-220 (Older weeks: stay on the chosen week with "Loading this week", one combined load, one redraw) -->
+<!-- BUILD MARKER: NB-221 (Workers: closing a job asks Confirm closed with materials from stock or purchased) -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>TEST · Timesheet App</title>
@@ -468,6 +468,11 @@ label.sched-with-check { display: inline-flex; align-items: center; gap: 8px; ma
 .sched-add:hover { border-color: var(--color-text-primary); color: var(--color-text-primary); }
 .sched-modal { position: fixed; inset: 0; background: rgba(0,0,0,0.35); display: flex; align-items: flex-start; justify-content: center; z-index: 10000; padding: 60px 16px; overflow-y: auto; }
 .sched-modal-box { width: 100%; max-width: 560px; margin: 0; }
+.mat-tag { display: inline-block; font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 10px; background: #eef2f7; color: #334155; margin-left: 6px; }
+.cj-opts { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; }
+.cj-opt { display: flex; align-items: center; gap: 10px; margin: 0; padding: 12px 14px; border: 1px solid var(--color-border-secondary); border-radius: var(--border-radius-md); font-size: 14px; font-weight: 500; cursor: pointer; background: var(--color-background-primary); }
+.cj-opt input { width: 20px; height: 20px; margin: 0; flex: none; }
+.cj-opt.on { border-color: #2563eb; background: #eff6ff; }
 .sched-wo-box { width: 100%; max-width: 900px; margin: 0; }
 .sched-wo-box .wo-card { margin: 0; }
 .wk-day { margin-bottom: 12px; }
@@ -1785,6 +1790,22 @@ body.ss-lifting { padding-bottom: 75vh; }
     <div class="form-footer" style="display:flex;gap:8px;justify-content:flex-end;margin-top:1.25rem;">
       <button class="btn" id="pw-cancel" onclick="cancelPasswordChange()">Cancel</button>
       <button class="btn btn-primary" id="pw-set-btn" onclick="submitNewPassword()">Save password</button>
+    </div>
+  </div>
+</div>
+
+<div id="close-job-modal" class="sched-modal" style="display:none;" onmousedown="if(event.target===this)closeCloseJobModal()">
+  <div class="card sched-modal-box" style="max-width:460px;">
+    <p class="section-heading">Confirm closed</p>
+    <p class="text-muted" style="font-size:13px;margin-top:2px;" id="cj-text"></p>
+    <label style="margin-top:14px;">Materials <span style="color:var(--color-text-error)">*</span></label>
+    <div class="cj-opts">
+      <label class="cj-opt"><input type="radio" name="cj-mat" value="stock" onchange="cjPicked()"> Materials used from stock</label>
+      <label class="cj-opt"><input type="radio" name="cj-mat" value="purchased" onchange="cjPicked()"> Materials purchased for job</label>
+    </div>
+    <div class="form-footer" style="display:flex;gap:8px;justify-content:flex-end;margin-top:1.25rem;">
+      <button class="btn" onclick="closeCloseJobModal()">Cancel</button>
+      <button class="btn btn-primary" id="cj-save" disabled onclick="cjConfirm()">Confirm closed</button>
     </div>
   </div>
 </div>
@@ -5485,6 +5506,7 @@ function renderJobRow(j, hoursByJob) {
           ${hold ? `<span class="hold-tag" title="Raised by ${escWO(j.reportedBy || 'a worker')} — complete it as a new WO or link it to an existing one">Holding WO</span>` : ''}
           ${j.priority ? `<span class="prio prio-${escWO(j.priority)}">${escWO(j.priority)}</span>` : ''}
           ${jobPending(j) ? '<span class="pending-tag">Awaiting sign-off</span>' : !j.open ? '<span class="closed-tag">Closed</span>' : ''}
+          ${!j.open && j.materials ? `<span class="mat-tag">Materials: ${escWO(j.materials)}</span>` : ''}
           ${jobHasAtp(j) ? `<span class="atp-tag" title="ATP ${escWO(j.atpNumber || '')}">${j.atpNumber ? (/^ATP/i.test(j.atpNumber) ? escWO(j.atpNumber) : 'ATP ' + escWO(j.atpNumber)) : 'ATP'}</span>` : ''}
           ${jobIsCapital(j) ? '<span class="capex-tag" title="Capital expenditure">Capital</span>' : ''}
           ${over ? `<span class="over-flag" title="Estimated ${fmtHrs(est)}h, actual ${fmtHrs(actual)}h">Over by ${fmtHrs(actual - est)}h</span>` : ''}
@@ -10470,19 +10492,44 @@ function wkCloseBtn(j) {
   return `<button class="btn btn-sm btn-close-job" onclick="workerCloseJob('${escWO(j.id)}', this)">Close job</button>`;
 }
 
-async function workerCloseJob(id, btn) {
+// Closing asks where the materials came from: one of the two must be picked
+let cjState = null;
+function workerCloseJob(id, btn) {
   if (isWorkerClosingJob) return;
   const job = jobs.find(j => j.id === id);
   if (!job || !job.open) return;
-  if (!confirm('Close ' + id + '?\n\nYou can still log hours against it for ' + CLOSED_GRACE_DAYS + ' days.')) return;
+  cjState = { id, btn };
+  document.getElementById('cj-text').textContent = 'Close ' + id + (job.property ? ' · ' + propLabel(job.property, 40) : '') + '? You can still log hours against it for ' + CLOSED_GRACE_DAYS + ' days.';
+  document.querySelectorAll('input[name="cj-mat"]').forEach(r => { r.checked = false; });
+  cjPicked();
+  document.getElementById('close-job-modal').style.display = 'flex';
+}
+function cjPicked() {
+  const pick = document.querySelector('input[name="cj-mat"]:checked');
+  document.querySelectorAll('.cj-opt').forEach(l => l.classList.toggle('on', !!l.querySelector('input:checked')));
+  document.getElementById('cj-save').disabled = !pick;
+}
+function closeCloseJobModal() { document.getElementById('close-job-modal').style.display = 'none'; cjState = null; }
+function cjConfirm() {
+  const pick = document.querySelector('input[name="cj-mat"]:checked');
+  if (!cjState || !pick) return;
+  const { id, btn } = cjState;
+  closeCloseJobModal();
+  doWorkerCloseJob(id, btn, pick.value);
+}
+async function doWorkerCloseJob(id, btn, materials) {
+  if (isWorkerClosingJob) return;
+  const job = jobs.find(j => j.id === id);
+  if (!job || !job.open) return;
   if (!navigator.onLine || !SCRIPT_URL) { alert('You need to be online to close a job'); return; }
   isWorkerClosingJob = true;
   const unlock = lockJobRow(btn, 'Closing…');
   setSyncStatus('worker', 'pending', 'Closing ' + id + '...');
   try {
-    const result = await api('closeJob', { id, performedBy: currentWorker, closedBy: workerInitials(currentWorker), pending: true });
+    const result = await api('closeJob', { id, performedBy: currentWorker, closedBy: workerInitials(currentWorker), pending: true, materials });
     job.open = false;
     job.pendingClose = true;
+    job.materials = result.materials || (materials === 'stock' ? 'Used from stock' : 'Purchased for job');
     job.closedDate = result.closedDate || localDateStr(new Date());
     job.closedBy = result.closedBy || workerInitials(currentWorker);
     noteJobSaved(id, { open: false, pendingClose: true });
