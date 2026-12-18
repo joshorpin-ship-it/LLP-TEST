@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- BUILD MARKER: NB-221 (Workers: closing a job asks Confirm closed with materials from stock or purchased) -->
+<!-- BUILD MARKER: NB-222 (Jobs tab: Export of the jobs shown, with status, location, description, dates and comments) -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>TEST · Timesheet App</title>
@@ -1355,6 +1355,7 @@ body.ss-lifting { padding-bottom: 75vh; }
             </div>
             <div style="display:flex;gap:8px;align-items:center;flex:1;justify-content:flex-end;min-width:220px;">
               <input type="text" id="jobs-search" placeholder="Search WO, location, description..." oninput="renderJobsList()" style="max-width:320px;">
+              <button class="btn btn-sm" onclick="exportJobsList()" title="Export the jobs shown, with the current tab, search and filters">↓ Export</button>
               <button class="btn btn-sm" onclick="refreshOffice()">↻ Refresh</button>
             </div>
           </div>
@@ -5315,11 +5316,60 @@ function renderJobsList() {
   document.getElementById('jobs-view-closed').textContent = 'Closed (' + (narrowed ? closedJobs.length + ' of ' + totClosed : totClosed) + ')';
   document.getElementById('jobs-view-all').textContent = 'All (' + (narrowed ? filtered.length + ' of ' + shown.length : shown.length) + ')';
   const list = (jobsView === 'hidden' ? hiddenJobs : jobsView === 'all' ? filtered : jobsView === 'open' ? openJobs : jobsView === 'pending' ? pendingJobs : closedJobs).slice().sort((a, b) => (jobIsHolding(b) - jobIsHolding(a)) || woNum(b.id) - woNum(a.id));
+  jobsListShown = list;
   const listEst = list.reduce((t, j) => t + (parseFloat(j.estHours) || 0), 0);
   const listAct = list.reduce((t, j) => t + (hoursByJob[String(j.id)] || 0), 0);
   el.innerHTML = list.length
     ? (narrowed ? `<p class="job-filter-count">${list.length} job${list.length === 1 ? '' : 's'} · Est. ${fmtHrs(listEst)}h · Actual ${fmtHrs(listAct)}h</p>` : '') + list.map(j => renderJobRow(j, hoursByJob)).join('')
     : '<p class="text-muted">' + (narrowed ? 'No jobs match the search / filters.' : (jobsView === 'all' ? 'No jobs yet.' : jobsView === 'open' ? 'No open jobs.' : jobsView === 'pending' ? 'Nothing awaiting sign-off.' : 'No closed jobs.')) + '</p>';
+}
+
+// ── Jobs export: the jobs on screen (tab, search and filters), a few clean columns ──
+let jobsListShown = [];
+async function exportJobsList() {
+  renderJobsList();
+  const list = jobsListShown.slice();
+  if (!list.length) { alert('No jobs to export with the current tab, search and filters.'); return; }
+  try { await loadExcelJS(); } catch (e) { alert(e.message); return; }
+  const status = j => jobPending(j) ? 'Awaiting sign-off' : j.open ? 'Open' : 'Closed';
+  const ukDate = v => { const d = normaliseDate(v); return d ? fmtUKDate(d) : ''; };
+  const commentsFor = j => jobComments.filter(c => c.jobId === String(j.id)).slice()
+    .sort((a, b) => String(a.at || '').localeCompare(String(b.at || '')))
+    .map(c => (fmtCommentTime(c.at) ? fmtCommentTime(c.at) + ' ' : '') + (c.by || 'Office') + ': ' + c.text).join('\n');
+  const viewName = { all: 'All', open: 'Open', pending: 'Awaiting sign-off', closed: 'Closed', hidden: 'Hidden' }[jobsView] || 'All';
+  const q = ((document.getElementById('jobs-search') || {}).value || '').trim();
+  const filt = jobFilters.map(f => JOB_FILTER_FIELDS[f.field].label + ': ' + JOB_FILTER_FIELDS[f.field].display(f.value));
+  const wb = new ExcelJS.Workbook();
+  wb.creator = 'Timesheet App';
+  const sh = wb.addWorksheet('Jobs');
+  sh.columns = [
+    { header: 'Job No.', key: 'id', width: 12 }, { header: 'Status', key: 'status', width: 18 },
+    { header: 'Location', key: 'property', width: 30 }, { header: 'Description', key: 'description', width: 48 },
+    { header: 'Start date', key: 'start', width: 12 }, { header: 'End date', key: 'end', width: 12 },
+    { header: 'Comments', key: 'comments', width: 60 }
+  ];
+  sh.spliceRows(1, 0, ['Jobs · ' + viewName + (q ? ' · search "' + q + '"' : '') + (filt.length ? ' · ' + filt.join(' · ') : '') + ' · exported ' + fmtUKDate(localDateStr(new Date()))], []);
+  sh.getRow(1).font = { bold: true, size: 12 };
+  const head = sh.getRow(3);
+  head.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+  head.eachCell(c => { c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1F2937' } }; c.alignment = { vertical: 'middle' }; });
+  head.height = 20;
+  const thin = { style: 'thin', color: { argb: 'FFD1D5DB' } };
+  list.forEach(j => {
+    const row = sh.addRow({ id: j.id, status: status(j), property: j.property || '', description: j.description || '', start: ukDate(j.schedStart), end: ukDate(j.schedEnd), comments: commentsFor(j) });
+    row.eachCell({ includeEmpty: true }, c => { c.alignment = { vertical: 'top', wrapText: true }; c.border = { top: thin, bottom: thin, left: thin, right: thin }; });
+    const st = row.getCell('status');
+    st.font = { bold: true, color: { argb: st.value === 'Open' ? 'FF1D4ED8' : st.value === 'Closed' ? 'FF374151' : 'FFB45309' } };
+  });
+  sh.autoFilter = { from: { row: 3, column: 1 }, to: { row: 3 + list.length, column: 7 } };
+  sh.views = [{ state: 'frozen', ySplit: 3 }];
+  sh.pageSetup = { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, printTitlesRow: '3:3' };
+  const buffer = await wb.xlsx.writeBuffer();
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+  a.download = 'Jobs_' + viewName.replace(/\W+/g, '_') + '_' + localDateStr(new Date()) + '.xlsx';
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  URL.revokeObjectURL(a.href);
 }
 
 function addQuickJobFilter(field, value) {
