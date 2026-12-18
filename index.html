@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- BUILD MARKER: NB-222 (Jobs tab: Export of the jobs shown, with status, location, description, dates and comments) -->
+<!-- BUILD MARKER: NB-223 (Locations: only admin sets cost centres; others and Comms Managers add without, admin tab shows count to fill in) -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>TEST · Timesheet App</title>
@@ -923,6 +923,7 @@ body.ss-lifting { padding-bottom: 75vh; }
         <button id="wtab-c-overtime" class="comms-tab" style="display:none;" onclick="commsGo('overtime')">Overtime</button>
         <button id="wtab-c-weekapprovals" class="comms-tab" style="display:none;" onclick="commsGo('weekapprovals')">Weekly Approvals</button>
         <button id="wtab-c-recurring" class="comms-tab" style="display:none;" onclick="commsGo('recurring')">Recurring Jobs</button>
+        <button id="wtab-c-locations" class="comms-tab" style="display:none;" onclick="commsGo('locations')">Locations</button>
       </div>
 
       <div id="worker-fullsched-section" style="display:none;">
@@ -1705,11 +1706,12 @@ body.ss-lifting { padding-bottom: 75vh; }
                 <label style="margin-top:0;">Location</label>
                 <input type="text" id="loc-name" placeholder="e.g. 19 The Boltons" onkeydown="if(event.key==='Enter'){event.preventDefault();saveLocation();}">
               </div>
-              <div>
+              <div id="loc-cc-wrap">
                 <label style="margin-top:0;">Cost centre</label>
                 <input type="text" id="loc-cc" placeholder="e.g. 0123" onkeydown="if(event.key==='Enter'){event.preventDefault();saveLocation();}">
               </div>
             </div>
+            <p class="text-muted" id="loc-cc-note" style="display:none;font-size:12px;margin:0.5rem 0 0;">An admin will add the cost centre.</p>
             <div class="form-footer">
               <button class="btn" id="loc-cancel-btn" style="display:none;" onclick="cancelLocationEdit()">Cancel</button>
               <button class="btn btn-primary" id="loc-save-btn" onclick="saveLocation()">Add location</button>
@@ -2083,8 +2085,8 @@ let workerLastLoadOk = 0;
 // by the server to Comms records (CWO / CRWO numbers). No schedule or notifications.
 let commsRole = '';
 const COMMS_TABS = ['wocreate', 'jobs', 'entries', 'recurring'];
-const COMMS_MANAGER_TABS = ['overtime', 'weekapprovals'];
-const COMMS_OFFICE_TABS = ['wocreate', 'jobs', 'entries', 'overtime', 'weekapprovals', 'recurring'];
+const COMMS_MANAGER_TABS = ['overtime', 'weekapprovals', 'locations'];
+const COMMS_OFFICE_TABS = ['wocreate', 'jobs', 'entries', 'overtime', 'weekapprovals', 'recurring', 'locations'];
 function isCommsWorker(w) { return !!w && /^comms/i.test(String(w.team || '')); }
 function commsTabAllowed(t) { return COMMS_TABS.includes(t) || (commsRole === 'Comms Manager' && COMMS_MANAGER_TABS.includes(t)); }
 
@@ -4959,6 +4961,7 @@ async function officeLogin() {
     if (!result || !result.success || !result.user) { publishNtfyList(result && result.ntfy); throw new Error((result && (result.reason || result.error)) || 'Initials or password not recognised'); }
     officeToken = result.token || '';
     officeUser = result.user;
+    updateLocationsBadge();
     if (officeUser.mustChange) { openPasswordChange(true, p); return; }
     enterOffice();
   } catch (err) {
@@ -5044,6 +5047,7 @@ function officeLogout() {
   officeUser = null;
   officeToken = '';
   reqTimerSync();
+  updateLocationsBadge();
   stopReminderTimer();
   document.getElementById('office-login-screen').style.display = 'block';
   document.getElementById('office-screen').style.display = 'none';
@@ -7137,7 +7141,7 @@ function switchOfficeTab(tab) {
   if (tab === 'weekapprovals') renderWeekApprovalsTab();
   if (tab === 'wocreate') initWOForm();
   if (tab === 'schedule') renderScheduleGrid();
-  if (tab === 'locations') renderLocationsList();
+  if (tab === 'locations') { applyLocationFormRole(); renderLocationsList(); }
   if (tab === 'weekendcover') renderWeekendCover();
   if (tab === 'notifs') renderNotificationsTab();
   if (tab === 'workers') loadOfficeUsers();
@@ -11248,8 +11252,18 @@ function setPropertiesFromData(list) {
   locationsAll.sort(function(a, b) { return compareLocationNames(a.name, b.name); });
   woLocations = locationsAll.filter(function(p) { return p.active; });
   rjProperties = woLocations.map(function(p) { return p.name; });
+  updateLocationsBadge();
   var tab = document.getElementById('office-tab-locations');
   if (tab && tab.style.display === 'block') renderLocationsList();
+}
+
+// Only an admin sets cost centres; locations added by anyone else wait on the admin's Locations tab
+function locationsNeedingCC() { return locationsAll.filter(function(p) { return p.active && !p.costCentre; }); }
+function updateLocationsBadge() {
+  var b = document.getElementById('otab-locations');
+  if (!b) return;
+  var n = isAdminUser() ? locationsNeedingCC().length : 0;
+  b.innerHTML = 'Locations' + (n ? '<span class="tab-badge" title="' + n + ' location' + (n === 1 ? '' : 's') + ' need a cost centre">' + n + '</span>' : '');
 }
 
 // ── Locations management (office) ────────────────────────────────
@@ -11274,11 +11288,14 @@ function renderLocationsList() {
   });
   if (!locationsAll.length) { el.innerHTML = '<p class="text-muted">No locations yet — add the first one below.</p>'; return; }
   if (!list.length) { el.innerHTML = '<p class="text-muted">No locations match.</p>'; return; }
+  var admin = isAdminUser(), addOnly = !!commsRole;
+  var needCC = admin ? list.filter(function(p) { return p.active && !p.costCentre; }) : [];
   var lastLetter = null, html = '';
-  list.forEach(function(p) {
-    var letter = (locationSortParts(p.name).rest.charAt(0) || '#').toUpperCase();
+  needCC.concat(list.filter(function(p) { return needCC.indexOf(p) === -1; })).forEach(function(p, i) {
+    var letter = i < needCC.length ? 'Needs cost centre' : (locationSortParts(p.name).rest.charAt(0) || '#').toUpperCase();
     if (letter !== lastLetter) { html += '<div class="loc-letter">' + escWO(letter) + '</div>'; lastLetter = letter; }
     var nameArg = escWO(JSON.stringify(p.name));
+    var missing = i < needCC.length;
     html += '<div class="entry-row loc-row' + (p.active ? '' : ' loc-inactive') + '">' +
       '<div style="flex:1;min-width:200px;">' +
         '<span class="loc-name" style="font-size:13px;font-weight:500;">' + escWO(p.name) + '</span>' +
@@ -11286,12 +11303,19 @@ function renderLocationsList() {
       '</div>' +
       '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">' +
         '<span class="text-muted" style="font-size:12px;">Cost centre: <strong>' + (p.costCentre ? escWO(p.costCentre) : '—') + '</strong></span>' +
-        '<button class="btn btn-sm" onclick="editLocation(' + nameArg + ')">Edit</button>' +
-        '<button class="btn btn-sm" onclick="toggleLocationActive(' + nameArg + ')">' + (p.active ? 'Deactivate' : 'Reactivate') + '</button>' +
+        (addOnly ? '' : '<button class="btn btn-sm' + (missing ? ' btn-primary' : '') + '" onclick="editLocation(' + nameArg + ')">' + (missing ? 'Add cost centre' : 'Edit') + '</button>' +
+        '<button class="btn btn-sm" onclick="toggleLocationActive(' + nameArg + ')">' + (p.active ? 'Deactivate' : 'Reactivate') + '</button>') +
       '</div>' +
     '</div>';
   });
   el.innerHTML = html;
+}
+
+function applyLocationFormRole() {
+  var admin = isAdminUser();
+  document.getElementById('loc-cc-wrap').style.display = admin ? '' : 'none';
+  document.getElementById('loc-cc-note').style.display = admin ? 'none' : '';
+  updateLocationsBadge();
 }
 
 function editLocation(name) {
@@ -11303,8 +11327,10 @@ function editLocation(name) {
   document.getElementById('loc-form-title').textContent = 'Edit location';
   document.getElementById('loc-save-btn').textContent = 'Save changes';
   document.getElementById('loc-cancel-btn').style.display = '';
-  document.getElementById('loc-name').focus();
-  document.getElementById('loc-name').scrollIntoView({ block: 'center', behavior: 'smooth' });
+  var ccEl = document.getElementById('loc-cc');
+  var first = isAdminUser() && !p.costCentre ? ccEl : document.getElementById('loc-name');
+  first.focus();
+  first.scrollIntoView({ block: 'center', behavior: 'smooth' });
 }
 
 function cancelLocationEdit() {
@@ -11343,12 +11369,12 @@ async function sendLocation(prop, okMsg) {
 
 async function saveLocation() {
   var name = document.getElementById('loc-name').value.trim().replace(/\s+/g, ' ');
-  var cc = document.getElementById('loc-cc').value.trim();
-  if (!name) { alert('Please enter the location'); return; }
   var original = editingLocationName;
+  var existing = original ? locationsAll.find(function(p) { return p.name === original; }) : null;
+  var cc = isAdminUser() ? document.getElementById('loc-cc').value.trim() : (existing ? existing.costCentre : '');
+  if (!name) { alert('Please enter the location'); return; }
   var clash = locationsAll.find(function(p) { return p.name.toLowerCase() === name.toLowerCase() && p.name !== original; });
   if (clash) { alert('"' + clash.name + '" already exists' + (clash.active ? '' : ' (inactive — tick Show inactive to reactivate it)')); return; }
-  var existing = original ? locationsAll.find(function(p) { return p.name === original; }) : null;
   var prop = { name: name, costCentre: cc, active: existing ? existing.active : true };
   if (original) prop.originalName = original;
   var btn = document.getElementById('loc-save-btn');
