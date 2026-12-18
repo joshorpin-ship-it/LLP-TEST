@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- BUILD MARKER: NB-223 (Locations: only admin sets cost centres; others and Comms Managers add without, admin tab shows count to fill in) -->
+<!-- BUILD MARKER: NB-224 (Locations: adding a cost centre fills it on that location's jobs that have none) -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>TEST · Timesheet App</title>
@@ -11358,7 +11358,13 @@ async function sendLocation(prop, okMsg) {
   try {
     var res = await api('saveProperty', { property: prop, performedBy: officeUserName() });
     if (res && res.error) throw new Error(res.error);
-    setSyncStatus('office', 'synced', okMsg);
+    var filled = res && res.jobsFilled || 0;
+    if (filled) {
+      var names = [prop.name, prop.originalName || ''].map(function(n) { return String(n).trim().toLowerCase(); });
+      jobs.forEach(function(j) { if (!String(j.costCentre || '').trim() && names.indexOf(String(j.property || '').trim().toLowerCase()) > -1) j.costCentre = prop.costCentre; });
+      renderJobsList();
+    }
+    setSyncStatus('office', 'synced', okMsg + (filled ? ' · cost centre added to ' + filled + ' job' + (filled === 1 ? '' : 's') : ''));
     return true;
   } catch (err) {
     applyLocationsLocally(before);
