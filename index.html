@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- BUILD MARKER: NB-224 (Locations: adding a cost centre fills it on that location's jobs that have none) -->
+<!-- BUILD MARKER: NB-225 (Office closing or signing off a job also picks where the materials came from) -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>TEST · Timesheet App</title>
@@ -5419,18 +5419,20 @@ async function setJobHiddenUI(id, hidden, btn) {
   }
 }
 
-async function toggleJobOpen(id, open, btn) {
+async function toggleJobOpen(id, open, btn, materials) {
   if (isTogglingJob) return;
   const job = jobs.find(j => j.id === id);
   if (!job) return;
-  if (!confirm((open ? 'Reopen ' : 'Close ') + id + '?')) return;
+  if (!open && !materials) { openCloseJobModal('office', id, btn); return; }
+  if (open && !confirm('Reopen ' + id + '?')) return;
   if (!navigator.onLine || !SCRIPT_URL) { alert('You need to be online to ' + (open ? 'reopen' : 'close') + ' a job'); return; }
   isTogglingJob = true;
   const unlock = lockJobRow(btn, open ? 'Reopening…' : 'Closing…');
   setSyncStatus('office', 'pending', (open ? 'Reopening ' : 'Closing ') + id + '...');
   try {
-    const result = await api(open ? 'reopenJob' : 'closeJob', { id, performedBy: officeUserName(), closedBy: officeUserInitials() });
+    const result = await api(open ? 'reopenJob' : 'closeJob', { id, performedBy: officeUserName(), closedBy: officeUserInitials(), materials });
     job.open = open;
+    job.materials = open ? '' : (result.materials || JOB_MATERIAL_LABELS[materials] || '');
     job.closedDate = result.closedDate || '';
     job.closedBy = result.closedBy || '';
     job.pendingClose = false;
@@ -5473,20 +5475,21 @@ function updateJobsTabBadge() {
 }
 
 let isSigningOffJob = false;
-async function confirmJobClose(id) {
+async function confirmJobClose(id, materials) {
   if (isSigningOffJob) return;
   const job = jobs.find(j => j.id === id);
   if (!job || !jobPending(job)) return;
-  if (!confirm('Confirm ' + id + ' has been completed and close it?')) return;
+  if (!materials) { openCloseJobModal('signoff', id, null); return; }
   if (!navigator.onLine || !SCRIPT_URL) { alert('You need to be online to sign off a job'); return; }
   isSigningOffJob = true;
   ['jcc-', 'jsb-'].forEach(p => { const b = document.getElementById(p + id); if (b) b.disabled = true; });
   const b = document.getElementById('jcc-' + id); if (b) b.textContent = 'Confirming…';
   lockJobRow(b, '');
   try {
-    const res = await api('confirmJobClose', { id, performedBy: officeUserName(), confirmedBy: officeUserInitials() });
+    const res = await api('confirmJobClose', { id, performedBy: officeUserName(), confirmedBy: officeUserInitials(), materials });
     if (!res || !res.success) throw new Error('The Apps Script is still running the previous version — publish a new deployment version and try again.');
     job.pendingClose = false;
+    job.materials = res.materials || JOB_MATERIAL_LABELS[materials] || job.materials;
     noteJobSaved(id, { open: false, pendingClose: false });
     job.confirmedDate = res.confirmedDate || localDateStr(new Date());
     job.confirmedBy = res.confirmedBy || officeUserInitials();
@@ -9906,9 +9909,8 @@ async function schedCloseJob() {
   const j = cur ? jobs.find(x => String(x.id) === String(cur.jobId)) : null;
   if (!j) return;
   closeSchedModal();
-  if (jobPending(j)) await confirmJobClose(j.id);
-  else await toggleJobOpen(j.id, false, null);
-  renderScheduleGrid();
+  if (jobPending(j)) confirmJobClose(j.id);
+  else toggleJobOpen(j.id, false, null);
 }
 
 function schedMoveToggle() {
@@ -10546,15 +10548,28 @@ function wkCloseBtn(j) {
   return `<button class="btn btn-sm btn-close-job" onclick="workerCloseJob('${escWO(j.id)}', this)">Close job</button>`;
 }
 
-// Closing asks where the materials came from: one of the two must be picked
+// Closing asks where the materials came from: one of the two must be picked.
+// Workers and office pick when they close; at sign-off the office sees the worker's pick and can change it.
+const JOB_MATERIAL_LABELS = { stock: 'Used from stock', purchased: 'Purchased for job' };
 let cjState = null;
 function workerCloseJob(id, btn) {
   if (isWorkerClosingJob) return;
   const job = jobs.find(j => j.id === id);
   if (!job || !job.open) return;
-  cjState = { id, btn };
-  document.getElementById('cj-text').textContent = 'Close ' + id + (job.property ? ' · ' + propLabel(job.property, 40) : '') + '? You can still log hours against it for ' + CLOSED_GRACE_DAYS + ' days.';
-  document.querySelectorAll('input[name="cj-mat"]').forEach(r => { r.checked = false; });
+  openCloseJobModal('worker', id, btn);
+}
+function openCloseJobModal(mode, id, btn) {
+  const job = jobs.find(j => j.id === id);
+  if (!job) return;
+  cjState = { mode, id, btn };
+  const where = job.property ? ' · ' + propLabel(job.property, 40) : '';
+  const prior = mode === 'signoff' ? Object.keys(JOB_MATERIAL_LABELS).find(k => JOB_MATERIAL_LABELS[k] === job.materials) || '' : '';
+  document.getElementById('cj-text').textContent = mode === 'worker'
+    ? 'Close ' + id + where + '? You can still log hours against it for ' + CLOSED_GRACE_DAYS + ' days.'
+    : mode === 'signoff'
+      ? 'Confirm ' + id + where + ' has been completed and close it?' + (prior ? ' Check the materials ' + (job.closedBy || 'the worker') + ' picked.' : '')
+      : 'Close ' + id + where + '?';
+  document.querySelectorAll('input[name="cj-mat"]').forEach(r => { r.checked = r.value === prior; });
   cjPicked();
   document.getElementById('close-job-modal').style.display = 'flex';
 }
@@ -10567,9 +10582,13 @@ function closeCloseJobModal() { document.getElementById('close-job-modal').style
 function cjConfirm() {
   const pick = document.querySelector('input[name="cj-mat"]:checked');
   if (!cjState || !pick) return;
-  const { id, btn } = cjState;
+  const { mode, id, btn } = cjState;
   closeCloseJobModal();
-  doWorkerCloseJob(id, btn, pick.value);
+  const done = mode === 'worker' ? doWorkerCloseJob(id, btn, pick.value) : mode === 'signoff' ? confirmJobClose(id, pick.value) : toggleJobOpen(id, false, btn, pick.value);
+  if (mode !== 'worker') Promise.resolve(done).then(() => {
+    const st = document.getElementById('office-tab-schedule');
+    if (st && st.style.display === 'block') renderScheduleGrid();
+  });
 }
 async function doWorkerCloseJob(id, btn, materials) {
   if (isWorkerClosingJob) return;
@@ -10583,7 +10602,7 @@ async function doWorkerCloseJob(id, btn, materials) {
     const result = await api('closeJob', { id, performedBy: currentWorker, closedBy: workerInitials(currentWorker), pending: true, materials });
     job.open = false;
     job.pendingClose = true;
-    job.materials = result.materials || (materials === 'stock' ? 'Used from stock' : 'Purchased for job');
+    job.materials = result.materials || JOB_MATERIAL_LABELS[materials];
     job.closedDate = result.closedDate || localDateStr(new Date());
     job.closedBy = result.closedBy || workerInitials(currentWorker);
     noteJobSaved(id, { open: false, pendingClose: true });
