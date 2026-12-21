@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- BUILD MARKER: NB-226 (Materials options in the close popup in black text) -->
+<!-- BUILD MARKER: NB-228 (Admin: add or edit time entries against any job, closed and inactive recurring included) -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>TEST · Timesheet App</title>
@@ -842,7 +842,7 @@ body.ss-lifting { padding-bottom: 75vh; }
 </style>
 </head>
 <body>
-<script>window.REQ_TIMER_ALWAYS = true;</script>
+<script>window.REQ_TIMER_ALWAYS = true; window.ASK_MATERIALS = true;</script>
 <div style="background:#b42318;color:#fff;text-align:center;font:600 12px/1 system-ui,sans-serif;letter-spacing:.08em;padding:6px 8px;">TEST ENVIRONMENT — not the live app</div>
 <div class="app">
 
@@ -5423,8 +5423,8 @@ async function toggleJobOpen(id, open, btn, materials) {
   if (isTogglingJob) return;
   const job = jobs.find(j => j.id === id);
   if (!job) return;
-  if (!open && !materials) { openCloseJobModal('office', id, btn); return; }
-  if (open && !confirm('Reopen ' + id + '?')) return;
+  if (!open && !materials && ASK_MATERIALS) { openCloseJobModal('office', id, btn); return; }
+  if ((open || !materials) && !confirm((open ? 'Reopen ' : 'Close ') + id + '?')) return;
   if (!navigator.onLine || !SCRIPT_URL) { alert('You need to be online to ' + (open ? 'reopen' : 'close') + ' a job'); return; }
   isTogglingJob = true;
   const unlock = lockJobRow(btn, open ? 'Reopening…' : 'Closing…');
@@ -5479,7 +5479,10 @@ async function confirmJobClose(id, materials) {
   if (isSigningOffJob) return;
   const job = jobs.find(j => j.id === id);
   if (!job || !jobPending(job)) return;
-  if (!materials) { openCloseJobModal('signoff', id, null); return; }
+  if (!materials) {
+    if (ASK_MATERIALS) { openCloseJobModal('signoff', id, null); return; }
+    if (!confirm('Confirm ' + id + ' has been completed and close it?')) return;
+  }
   if (!navigator.onLine || !SCRIPT_URL) { alert('You need to be online to sign off a job'); return; }
   isSigningOffJob = true;
   ['jcc-', 'jsb-'].forEach(p => { const b = document.getElementById(p + id); if (b) b.disabled = true; });
@@ -5979,12 +5982,14 @@ function renderOfficeEntries_() {
                       const openJobs = jobs.filter(j => j.open || j.id === e.jobId);
                       const assigned = openJobs.filter(j => expandAssignedTo(j.assignedTo).includes(e.worker));
                       const others   = openJobs.filter(j => !expandAssignedTo(j.assignedTo).includes(e.worker));
-                      const recurr   = recurringJobs.filter(j => j.active !== false && j.active !== 'FALSE' || j.id === e.jobId);
+                      const closed   = adminClosedJobs().filter(j => j.id !== e.jobId);
+                      const recurr   = recurringJobs.filter(j => isAdminUser() || j.active !== false && j.active !== 'FALSE' || j.id === e.jobId);
                       const absTypes = absenceTypes.filter(a => a.active !== false && a.active !== 'FALSE');
                       const fmt = j => `<option value="${j.id}" ${j.id === e.jobId ? 'selected' : ''}>${j.id} · ${propLabel(j.property || j.name || '') ? propLabel(j.property || j.name || '') + ' · ' : ''}${(j.description || j.name || '').slice(0,100)}</option>`;
                       let html = '';
                       if (assigned.length) html += `<optgroup label="Assigned Jobs">${assigned.map(fmt).join('')}</optgroup>`;
                       if (others.length)   html += `<optgroup label="Other Jobs">${others.map(fmt).join('')}</optgroup>`;
+                      if (closed.length)   html += `<optgroup label="Closed Jobs">${closed.map(fmt).join('')}</optgroup>`;
                       if (recurr.length)   html += `<optgroup label="Recurring Jobs">${recurr.map(fmt).join('')}</optgroup>`;
                       if (absTypes.length) html += `<optgroup label="Absence / Leave">${absTypes.map(fmt).join('')}</optgroup>`;
                       return withCurrentJobOption(html, e);
@@ -6440,6 +6445,12 @@ async function submitMultiAddEntries() {
   }
 }
 
+// Admin can log time against any job, closed ones included, as a backup when a worker missed their hours
+function adminClosedJobs() {
+  if (!isAdminUser()) return [];
+  return jobs.filter(j => !j.open).sort((a, b) => (parseInt(String(b.id).replace(/\D/g, ''), 10) || 0) - (parseInt(String(a.id).replace(/\D/g, ''), 10) || 0));
+}
+
 function populateOfficeEntryJobDropdown() {
   const selectedWorker = document.getElementById('oae-worker').value;
   const jobSel = document.getElementById('oae-job');
@@ -6455,7 +6466,9 @@ function populateOfficeEntryJobDropdown() {
   let html = '<option value="">Select a job...</option>';
   if (assigned.length) html += `<optgroup label="Assigned Jobs">${assigned.map(fmt).join('')}</optgroup>`;
   if (others.length)   html += `<optgroup label="Other Jobs">${others.map(fmt).join('')}</optgroup>`;
-  const activeRecurring2 = recurringJobs.filter(j => j.active !== false && j.active !== 'FALSE');
+  const closed = adminClosedJobs();
+  if (closed.length)   html += `<optgroup label="Closed Jobs">${closed.map(fmt).join('')}</optgroup>`;
+  const activeRecurring2 = recurringJobs.filter(j => isAdminUser() || j.active !== false && j.active !== 'FALSE');
   if (activeRecurring2.length) html += `<optgroup label="Recurring Jobs">${activeRecurring2.map(fmt).join('')}</optgroup>`;
   const activeAbsTypes = absenceTypes.filter(a => a.active !== false && a.active !== 'FALSE');
   if (activeAbsTypes.length) html += `<optgroup label="Absence / Leave">${activeAbsTypes.map(a => `<option value="${a.id}">${a.id} · ${a.name}</option>`).join('')}</optgroup>`;
@@ -10551,12 +10564,15 @@ function wkCloseBtn(j) {
 // Closing asks where the materials came from: one of the two must be picked.
 // Workers and office pick when they close; at sign-off the office sees the worker's pick and can change it.
 const JOB_MATERIAL_LABELS = { stock: 'Used from stock', purchased: 'Purchased for job' };
+const ASK_MATERIALS = window.ASK_MATERIALS === true;
 let cjState = null;
 function workerCloseJob(id, btn) {
   if (isWorkerClosingJob) return;
   const job = jobs.find(j => j.id === id);
   if (!job || !job.open) return;
-  openCloseJobModal('worker', id, btn);
+  if (ASK_MATERIALS) { openCloseJobModal('worker', id, btn); return; }
+  if (!confirm('Close ' + id + (job.property ? ' · ' + propLabel(job.property, 40) : '') + '? You can still log hours against it for ' + CLOSED_GRACE_DAYS + ' days.')) return;
+  doWorkerCloseJob(id, btn, '');
 }
 function openCloseJobModal(mode, id, btn) {
   const job = jobs.find(j => j.id === id);
@@ -10602,7 +10618,7 @@ async function doWorkerCloseJob(id, btn, materials) {
     const result = await api('closeJob', { id, performedBy: currentWorker, closedBy: workerInitials(currentWorker), pending: true, materials });
     job.open = false;
     job.pendingClose = true;
-    job.materials = result.materials || JOB_MATERIAL_LABELS[materials];
+    job.materials = result.materials || JOB_MATERIAL_LABELS[materials] || '';
     job.closedDate = result.closedDate || localDateStr(new Date());
     job.closedBy = result.closedBy || workerInitials(currentWorker);
     noteJobSaved(id, { open: false, pendingClose: true });
