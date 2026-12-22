@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- BUILD MARKER: NB-229 (Entries: Office raised tag; absence statuses on the schedule add and remove the day's hours) -->
+<!-- BUILD MARKER: NB-230 (Schedule: absence entries under a matching status no longer show as Off-Schedule Work) -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>TEST · Timesheet App</title>
@@ -9475,6 +9475,12 @@ function schedItemsFor(date, worker) {
 function schedRaisedFor(date, worker) {
   // 'hide' rows mark jobs the office removed from the schedule even though hours were logged
   const planned = new Set(schedule.filter(x => x.date === date && x.worker === worker && (x.type === 'job' || x.type === 'hide')).map(x => String(x.jobId)));
+  // an absence logged on a day the schedule already shows that absence (Holiday, Sick...) isn't off-schedule
+  const key = v => String(v || '').trim().toLowerCase().replace(/[_\s]+/g, ' ');
+  schedule.filter(x => x.date === date && x.worker === worker && x.type === 'status').forEach(x => {
+    const abs = absenceTypes.find(a => key(a.id) === key(x.status) || key(a.name) === key(x.status));
+    if (abs) planned.add(String(abs.id));
+  });
   const map = new Map();
   entries.forEach(e => {
     if (String(e.worker || '').trim() !== worker || normaliseDate(e.date) !== date) return;
