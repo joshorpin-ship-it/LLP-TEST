@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- BUILD MARKER: NB-231 (Schedule totals: absence hours on holiday and closure days don't count, target already leaves those days out) -->
+<!-- BUILD MARKER: NB-232 (My Week: paperclip on jobs with photos opens them by WO number) -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>TEST · Timesheet App</title>
@@ -511,6 +511,9 @@ label.sched-with-check { display: inline-flex; align-items: center; gap: 8px; ma
 .wk-table td.wk-actions { text-align: right; white-space: nowrap; }
 .wk-table td.wk-actions .btn + .btn { margin-left: 6px; }
 .wk-table td.wk-actions .btn-close-job { color: #1e6b34; border-color: #a9d8b8; }
+.photo-clip { display: inline-flex; align-items: center; gap: 3px; margin-left: 6px; padding: 3px 8px; min-height: 26px; border: 1px solid var(--color-border-secondary); border-radius: 14px; background: var(--color-background-primary); color: var(--color-text-primary); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; vertical-align: middle; }
+.photo-clip:hover { background: var(--color-background-secondary); }
+.photo-clip svg { width: 14px; height: 14px; }
 .wk-table .wk-logged-pill { display: inline-block; padding: 2px 8px; border-radius: 20px; background: var(--color-background-success); color: var(--color-text-success); font-weight: 700; }
 .wk-table tr.wk-total > td { background: var(--color-background-secondary); padding: 6px 10px; font-size: 12px; }
 .wk-table .wk-total-label { text-align: right; font-weight: 600; color: var(--color-text-secondary); }
@@ -10527,7 +10530,7 @@ function renderWorkerWeek() {
         const logged = dayEntries.filter(e => String(e.jobId) === String(it.jobId)).reduce((t, e) => t + (parseFloat(e.hours) || 0), 0);
         cells = `
           <td>
-            <div class="wk-prop">${sj && sj.property ? escWO(sj.property) : escWO(it.jobId)}</div>
+            <div class="wk-prop">${sj && sj.property ? escWO(sj.property) : escWO(it.jobId)}${photoClipHtml(it.jobId)}</div>
             <div class="wk-sub">${sj && sj.property ? `<span>${escWO(it.jobId)}</span>` : ''}${sj && sj.recurring ? '<span class="rj-tag">Recurring</span>' : ''}${j && j.priority ? `<span class="prio prio-${escWO(j.priority)}">${escWO(j.priority)}</span>` : ''}${j && !j.open ? '<span class="done-tag">Job Completed</span>' : ''}</div>
           </td>
           <td class="wk-desc">${sj ? escWO(sj.description || '') : ''}</td>
@@ -10544,7 +10547,7 @@ function renderWorkerWeek() {
       const main = r.absence ? escWO(r.absence) : escWO(r.property || r.jobId);
       const sub = r.absence ? '' : `${r.property ? `<span>${escWO(r.jobId)}</span>` : ''}${sj && sj.recurring ? '<span class="rj-tag">Recurring</span>' : ''}${sj && sj.priority ? `<span class="prio prio-${escWO(sj.priority)}">${escWO(sj.priority)}</span>` : ''}`;
       rows += `<tr class="day-row wk-raised${first ? ' wk-day-start' : ''}${rowCls}">${first ? dayCell : ''}
-          <td><div class="wk-prop">${main}</div><div class="wk-sub">${sub}<span class="raised-tag">Off-Schedule Work</span></div></td>
+          <td><div class="wk-prop">${main}${r.absence ? '' : photoClipHtml(r.jobId)}</div><div class="wk-sub">${sub}<span class="raised-tag">Off-Schedule Work</span></div></td>
           <td class="wk-desc">${sj ? escWO(sj.description || '') : ''}</td>
           <td class="wk-note"></td>
           <td class="wk-logged"><span class="wk-logged-pill">${fmtHrs(r.hours)}h</span></td>
@@ -11023,6 +11026,34 @@ async function deleteJobPhotoUI(jobId, photoId) {
 
 // ── Full-size viewer ──
 let photoViewer = null;   // { jobId, index }
+// Paperclip on My Week: opens the photos on that WO number straight in the viewer
+const CLIP_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>';
+function photoClipHtml(jobId) {
+  const n = jobPhotoCount(jobId);
+  if (!n) return '';
+  return `<button class="photo-clip" title="View ${n} photo${n === 1 ? '' : 's'}" aria-label="View photos" onclick="viewJobPhotosQuick('${escWO(String(jobId))}')">${CLIP_SVG}${n}</button>`;
+}
+async function viewJobPhotosQuick(jobId) {
+  const id = String(jobId);
+  photoViewer = null;
+  const v = document.getElementById('photo-viewer');
+  document.getElementById('pv-count').textContent = id;
+  document.getElementById('pv-meta').textContent = 'Loading photos…';
+  document.getElementById('pv-img').src = '';
+  const cap = document.getElementById('pv-caption');
+  cap.value = ''; cap.readOnly = true; cap.placeholder = '';
+  document.getElementById('pv-cap-save').style.display = 'none';
+  document.getElementById('pv-prev').disabled = true;
+  document.getElementById('pv-next').disabled = true;
+  v.style.display = 'flex';
+  await loadJobPhotos(id, true);
+  if (v.style.display === 'none' || photoViewer) return;
+  const c = photoCache[id];
+  if (!c || !c.photos) { document.getElementById('pv-meta').textContent = (c && c.error) || 'Could not load the photos'; return; }
+  if (!c.photos.length) { document.getElementById('pv-meta').textContent = 'No photos on ' + id + ' yet.'; return; }
+  openPhotoViewer(id, c.photos[0].id);
+}
+
 async function openPhotoViewer(jobId, photoId) {
   const c = photoCache[jobId];
   if (!c || !c.photos) return;
