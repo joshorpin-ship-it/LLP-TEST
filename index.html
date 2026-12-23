@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- BUILD MARKER: NB-234 (Monthly Reports tab: one PDF of weekly timesheets and overtime sheets per worker) -->
+<!-- BUILD MARKER: NB-235 (Accounts role: office login that sees everything and cannot change anything) -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>TEST · Timesheet App</title>
@@ -511,6 +511,11 @@ label.sched-with-check { display: inline-flex; align-items: center; gap: 8px; ma
 .wk-table td.wk-actions { text-align: right; white-space: nowrap; }
 .wk-table td.wk-actions .btn + .btn { margin-left: 6px; }
 .wk-table td.wk-actions .btn-close-job { color: #1e6b34; border-color: #a9d8b8; }
+body.acct-ro #otab-wocreate, body.acct-ro #otab-viewas, body.acct-ro #otab-notifs, body.acct-ro #otab-workers, body.acct-ro #otab-absences,
+body.acct-ro .ro-form, body.acct-ro .acct-ro-hidden, body.acct-ro textarea[id^="jc-input-"], body.acct-ro .wo-outbox { display: none !important; }
+body.acct-ro .acct-ro-noclick { cursor: default !important; }
+.ro-badge { display: none; margin-left: 8px; padding: 2px 8px; border-radius: 10px; background: var(--color-background-warning); color: var(--color-text-warning); font-size: 11px; font-weight: 600; vertical-align: middle; }
+body.acct-ro .ro-badge { display: inline-block; }
 .photo-clip { display: inline-flex; align-items: center; gap: 3px; margin-left: 6px; padding: 3px 8px; min-height: 26px; border: 1px solid var(--color-border-secondary); border-radius: 14px; background: var(--color-background-primary); color: var(--color-text-primary); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; vertical-align: middle; }
 .photo-clip:hover { background: var(--color-background-secondary); }
 .photo-clip svg { width: 14px; height: 14px; }
@@ -1518,7 +1523,7 @@ body.ss-lifting { padding-bottom: 75vh; }
           <div class="row-between card-header">
             <p class="section-heading">Recurring jobs</p>
           </div>
-          <div style="margin-bottom:1rem;padding-bottom:1rem;border-bottom:0.5px solid var(--color-border-tertiary);">
+          <div class="ro-form" style="margin-bottom:1rem;padding-bottom:1rem;border-bottom:0.5px solid var(--color-border-tertiary);">
             <div class="row-between" style="margin-bottom:0.75rem;">
               <p style="font-size:13px;font-weight:500;" id="rj-form-title">New recurring job</p>
               <span class="text-muted" style="font-size:13px;">RWO number: <strong id="rj-next-id">—</strong></span>
@@ -1712,7 +1717,7 @@ body.ss-lifting { padding-bottom: 75vh; }
           <div class="grid2">
             <div><label style="margin-top:0;">Full name</label><input type="text" id="ou-name" placeholder="e.g. Jane Smith"></div>
             <div><label style="margin-top:0;">Initials <span class="text-muted" style="font-weight:400;">(what they sign in with)</span></label><input type="text" id="ou-initials" placeholder="e.g. JS" maxlength="5" class="initials-input" oninput="this.value=this.value.toUpperCase().replace(/[^A-Z0-9]/g,'')"></div>
-            <div><label>Access</label><select id="ou-role"><option value="office">Office</option><option value="extended">Office Extended</option><option value="admin">Admin</option></select></div>
+            <div><label>Access</label><select id="ou-role"><option value="office">Office</option><option value="extended">Office Extended</option><option value="accounts">Accounts (view only)</option><option value="admin">Admin</option></select></div>
           </div>
           <div class="form-footer"><button class="btn btn-primary" id="ou-add-btn" onclick="addOfficeUserUI()">Add office user</button></div>
         </div>
@@ -1727,7 +1732,7 @@ body.ss-lifting { padding-bottom: 75vh; }
             <p class="section-heading">Locations</p>
             <span class="text-muted" style="font-size:13px;" id="loc-count"></span>
           </div>
-          <div style="margin-bottom:1rem;padding-bottom:1rem;border-bottom:0.5px solid var(--color-border-tertiary);">
+          <div class="ro-form" style="margin-bottom:1rem;padding-bottom:1rem;border-bottom:0.5px solid var(--color-border-tertiary);">
             <p style="font-size:13px;font-weight:500;margin-bottom:0.75rem;" id="loc-form-title">Add new location</p>
             <div class="loc-form-grid">
               <div>
@@ -2352,6 +2357,7 @@ function hedgedSend(action, body, outer) {
 function api(action, payload = {}, _attempt = 0) {
   if (!SCRIPT_URL) return Promise.reject(new Error('No SCRIPT_URL configured'));
   if (previewWorker && !PREVIEW_ALLOWED.includes(action)) return Promise.reject(new Error("This is a read-only view of " + previewWorker + "'s screen — nothing can be changed here"));
+  if (isAccountsUser() && !ACCOUNTS_ACTIONS.includes(action)) return Promise.reject(new Error(ACCOUNTS_MSG));
   const MAX_ATTEMPTS = 3; // 1 initial try + 2 retries
   const sentToken = payload.token || currentToken();
   // Never leave the screen on "Loading..." forever if Apps Script stalls
@@ -5022,7 +5028,8 @@ function enterOffice() {
   document.getElementById('office-login-screen').style.display = 'none';
   document.getElementById('office-screen').style.display = 'block';
   document.querySelector('.app').classList.add('office-wide');
-  document.getElementById('office-user-display').textContent = officeUser.name;
+  document.getElementById('office-user-display').innerHTML = escWO(officeUser.name) + '<span class="ro-badge">View only</span>';
+  applyAccountsMode();
   document.getElementById('office-users-card').style.display = officeUser.role === 'admin' ? '' : 'none';
   document.getElementById('otab-viewas').style.display = officeUser.role === 'admin' ? '' : 'none';
   reqTimerSync();
@@ -5088,6 +5095,7 @@ function officeLogout() {
   currentOfficeUser = null;
   officeUser = null;
   officeToken = '';
+  applyAccountsMode();
   reqTimerSync();
   updateLocationsBadge();
   stopReminderTimer();
@@ -7633,6 +7641,59 @@ document.addEventListener('DOMContentLoaded', () => { if (window.REQ_TIMER_ALWAY
 
 function isAdminUser() { return !!officeUser && officeUser.role === 'admin'; }
 
+// ── Accounts: view-only office login ──
+// The server refuses anything but reads; on screen the edit controls are hidden or switched off,
+// and the handlers behind them just say it's view only.
+const ACCOUNTS_ACTIONS = ['getData', 'getHistory', 'getJobPhotos', 'getJobPhoto', 'getPPMForm', 'getPPMForms', 'changeOfficePassword', 'officeLogin', 'ping'];
+const ACCOUNTS_MSG = 'This is a view-only Accounts login, so nothing can be changed.';
+const ACCOUNTS_HIDDEN_TABS = ['wocreate', 'viewas', 'notifs', 'workers', 'absences'];
+const RO_BLOCKED = ['deleteOTRequest', 'toggleOfficeAddEntry', 'toggleOTSegmentLock', 'toggleMultiAddEntry', 'toggleJobOpen', 'toggleEditWeek', 'toggleEditOfficeEntries',
+  'toggleAssignRecurring', 'signOffPPM', 'setWeekendCoverUI', 'setJobHiddenUI', 'reviewWeek', 'pickJobPhotos', 'openSchedModal', 'officeReviewOvertime', 'deleteEntry',
+  'wcSplitDays', 'wcOccRemove', 'wcOccAdd', 'wcJoinDays', 'uploadPendingPhotos', 'updateOTSegmentRate', 'toggleWorkerWeekendCover', 'toggleWorkerOnSchedule',
+  'toggleWorkerOfficeNotify', 'toggleWorker', 'toggleLocationActive', 'toggleRecurringJob', 'toggleAbsenceType', 'submitOfficeEntry', 'submitMultiAddEntries',
+  'splitOTSegment', 'setWorkerTeamUI', 'setWorkerInitialsUI', 'setWorkerDailyHoursUI', 'setOfficeRole', 'setOTCategoryUI', 'sendWeekendCoverReminder', 'sendSchedules',
+  'sendCustomNotification', 'sendBackPPM', 'sendBackJob', 'schedRaiseWO', 'schedCloseJob', 'saveSchedModal', 'savePhotoCaption', 'saveLocation', 'saveEditOfficeEntries',
+  'saveEdit', 'saveAssignRecurring', 'resetPin', 'resetOfficeUserPasswordUI', 'removeOfficeUserUI', 'raisePPMIssueWO', 'ppmEditStart', 'ppmEditSave', 'editRecurring',
+  'editLocation', 'editJob', 'deleteSchedItem', 'deleteOTSegment', 'deleteJobPhotoUI', 'createWorkOrder', 'confirmOvertime', 'confirmJobClose', 'confirmHoldLink',
+  'completeHoldingJob', 'openHoldModal', 'openHoldLinkModal', 'addWorker', 'addRecurringJob', 'addRaisedToSchedule', 'addOfficeUserUI', 'addJobCommentUI', 'addAbsenceType',
+  'confirmSendSchedules', 'startWorkerPreview'];
+const roOriginals = {};
+let roObserver = null, roScanQueued = false;
+function isAccountsUser() { return !!officeUser && officeUser.role === 'accounts'; }
+function roBlocked() { setSyncStatus('office', 'error', 'View only'); alert(ACCOUNTS_MSG); }
+function applyAccountsMode() {
+  const on = isAccountsUser();
+  document.body.classList.toggle('acct-ro', on);
+  RO_BLOCKED.forEach(n => {
+    if (!roOriginals[n] && typeof window[n] === 'function') roOriginals[n] = window[n];
+    if (roOriginals[n]) window[n] = on ? roBlocked : roOriginals[n];
+  });
+  if (on) {
+    if (!roObserver) { roObserver = new MutationObserver(roQueueScan); roObserver.observe(document.body, { childList: true, subtree: true }); }
+    roScan();
+    const cur = ACCOUNTS_HIDDEN_TABS.find(t => { const el = document.getElementById('office-tab-' + t); return el && el.style.display === 'block'; });
+    if (cur) switchOfficeTab('schedule');
+  } else if (roObserver) { roObserver.disconnect(); roObserver = null; }
+}
+function roQueueScan() {
+  if (roScanQueued) return;
+  roScanQueued = true;
+  requestAnimationFrame(() => { roScanQueued = false; roScan(); });
+}
+const RO_HANDLER = new RegExp('^\\s*(?:event\\.stopPropagation\\(\\);\\s*)?(?:' + RO_BLOCKED.join('|') + ')\\(');
+function roScan() {
+  if (!isAccountsUser()) return;
+  document.querySelectorAll('#office-screen [onclick], #office-screen [onchange], .sched-modal [onclick], .sched-modal [onchange]').forEach(el => {
+    const h = el.getAttribute('onclick') || el.getAttribute('onchange') || '';
+    if (!RO_HANDLER.test(h)) return;
+    const tag = el.tagName;
+    if (tag === 'SELECT' || (tag === 'INPUT' && el.type !== 'file')) { el.disabled = true; return; }
+    if (tag === 'INPUT') { const l = el.closest('label'); (l || el).classList.add('acct-ro-hidden'); return; }
+    if (tag === 'BUTTON' || tag === 'A' || tag === 'LABEL') { el.classList.add('acct-ro-hidden'); return; }
+    el.removeAttribute('onclick'); el.classList.add('acct-ro-noclick'); el.removeAttribute('title');
+  });
+}
+
 async function setWorkerTeamUI(name, sel) {
   const w = workers.find(x => x.name === name);
   const prev = (w && w.team) || 'General';
@@ -7749,7 +7810,7 @@ function renderOfficeUsers(users) {
     const arg = escWO(JSON.stringify(u.username));
     return `<div class="ou-row">
       <div class="ou-name"><strong>${escWO(u.name)}</strong> <span class="text-muted">· signs in as ${escWO(u.username === 'admin' ? 'admin' : u.initials)}</span>
-        ${u.role === 'admin' ? '<span class="nf-kind-tag manual" style="margin-left:6px;">Admin</span>' : u.role === 'extended' ? '<span class="nf-kind-tag manual" style="margin-left:6px;">Office Extended</span>' : ''}${u.mustChange ? '<span class="hold-tag">Temp password</span>' : ''}${me ? '<span class="text-muted" style="margin-left:6px;font-size:12px;">(you)</span>' : ''}</div>
+        ${u.role === 'admin' ? '<span class="nf-kind-tag manual" style="margin-left:6px;">Admin</span>' : u.role === 'extended' ? '<span class="nf-kind-tag manual" style="margin-left:6px;">Office Extended</span>' : u.role === 'accounts' ? '<span class="nf-kind-tag manual" style="margin-left:6px;">Accounts</span>' : ''}${u.mustChange ? '<span class="hold-tag">Temp password</span>' : ''}${me ? '<span class="text-muted" style="margin-left:6px;font-size:12px;">(you)</span>' : ''}</div>
       ${me ? '' : `<select class="ou-role-sel" onchange="setOfficeRole(${arg}, this)">${OFFICE_ROLES.map(([v, l]) => `<option value="${v}"${(u.role || 'office') === v ? ' selected' : ''}>${l}</option>`).join('')}</select>`}
       <button class="btn btn-sm" onclick="resetOfficeUserPasswordUI(${arg}, this)">Reset password</button>
       ${me ? '' : `<button class="btn btn-sm" style="color:var(--color-text-error);" onclick="removeOfficeUserUI(${arg}, this)">Remove</button>`}
@@ -7781,12 +7842,12 @@ async function addOfficeUserUI() {
   }
 }
 
-const OFFICE_ROLES = [['office', 'Office'], ['extended', 'Office Extended'], ['admin', 'Admin']];
+const OFFICE_ROLES = [['office', 'Office'], ['extended', 'Office Extended'], ['accounts', 'Accounts (view only)'], ['admin', 'Admin']];
 async function setOfficeRole(username, sel) {
   const u = officeUsersCache.find(x => x.username === username);
   if (!u) return;
   const role = sel.value, label = OFFICE_ROLES.find(r => r[0] === role)[1];
-  const what = { office: 'They will not see the Comms team.', extended: 'They will see the Comms team as well, but not the admin tools.', admin: 'They get full admin access.' }[role];
+  const what = { office: 'They will not see the Comms team.', extended: 'They will see the Comms team as well, but not the admin tools.', admin: 'They get full admin access.', accounts: 'They will see everything, Comms included, but cannot change anything.' }[role];
   if (!confirm('Change ' + u.name + ' to ' + label + '?\n\n' + what)) { sel.value = u.role || 'office'; return; }
   sel.disabled = true;
   try {
@@ -8244,7 +8305,7 @@ async function exportOvertimeSummary() {
   const names = saved.filter(n => wanted.includes(n)).concat(added);
   if (added.length) {
     otSummaryOrder = saved.concat(added);
-    api('saveOTSummaryOrder', { names: added }).then(res => { if (res && Array.isArray(res.order)) otSummaryOrder = res.order; }, () => {});
+    if (!isAccountsUser()) api('saveOTSummaryOrder', { names: added }).then(res => { if (res && Array.isArray(res.order)) otSummaryOrder = res.order; }, () => {});
   }
 
   const months = ['JANUARY', 'FEBRUARY', 'MARCH', 'APRIL', 'MAY', 'JUNE', 'JULY', 'AUGUST', 'SEPTEMBER', 'OCTOBER', 'NOVEMBER', 'DECEMBER'];
@@ -9194,7 +9255,7 @@ function previousWorkingDay(from) {
 }
 
 async function runPrevDayHoursReminder(src) {
-  if (!currentOfficeUser || !ntfyTopicPrefix || !SCRIPT_URL || !navigator.onLine) return;
+  if (!currentOfficeUser || isAccountsUser() || !ntfyTopicPrefix || !SCRIPT_URL || !navigator.onLine) return;
   const today = new Date();
   const todayStr = localDateStr(today);
   if (prevDayReminderDate === todayStr || today.getHours() < REMINDER_HOUR) return;
@@ -9233,7 +9294,7 @@ async function runPrevDayHoursReminder(src) {
 }
 
 async function reminderTick() {
-  if (!currentOfficeUser || !navigator.onLine) return;
+  if (!currentOfficeUser || isAccountsUser() || !navigator.onLine) return;
   const now = new Date();
   const todayStr = localDateStr(now);
   const hoursDue = prevDayReminderDate !== todayStr;
@@ -11155,7 +11216,7 @@ function toggleJobPhotos(ctx, id) {
   loadJobPhotos(id);
 }
 
-function photoJobEditable(id) { const j = jobs.find(x => String(x.id) === String(id)); return !!(j && j.open); }
+function photoJobEditable(id) { const j = jobs.find(x => String(x.id) === String(id)); return !isAccountsUser() && !!(j && j.open); }
 
 function photoWho() { return currentOfficeUser ? (officeUserName() || 'Office') : (currentWorker || ''); }
 
@@ -11178,7 +11239,7 @@ function renderPhotosPanel(ctx, id) {
       </div>`).join('') + '</div>';
   const pending = photoPending[key] || [];
   const pj = jobs.find(x => String(x.id) === k);
-  const adder = !editable
+  const adder = isAccountsUser() ? '' : !editable
     ? `<p class="photo-lock">${pj && jobPending(pj) ? 'Photos are locked while this job is awaiting sign-off — reopen or send it back to add or remove photos.' : 'Photos are locked because this job is closed.'}</p>`
     : `<div class="photo-add">
         ${pending.length ? '<div class="photo-pending">' + pending.map(pp => `
