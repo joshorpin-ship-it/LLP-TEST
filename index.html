@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- BUILD MARKER: NB-238 (Workers: add photos from My Week; Your entries has its own week arrows and This week) -->
+<!-- BUILD MARKER: NB-239 (Your entries week title without the this-week suffix) -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>TEST · Timesheet App</title>
@@ -4931,7 +4931,7 @@ function renderEntriesByDate() {
   const start = new Date(wc + 'T12:00:00');
   const tEl = document.getElementById('ent-week-title');
   if (tEl) {
-    tEl.textContent = 'Week ' + isoWeekNumber(start) + (wc === getWeekCommencing(localDateStr(new Date())) ? ' · this week' : '');
+    tEl.textContent = 'Week ' + isoWeekNumber(start);
     document.getElementById('ent-week-range').textContent = shortDot(start) + ' to ' + shortDot(addDaysLocal(start, 6));
   }
   const loading = loadHistory(wc, false, renderEntriesByDate);
