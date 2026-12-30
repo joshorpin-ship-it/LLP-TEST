@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<!-- BUILD MARKER: NB-237 (Absence types: cost code set in the Absence Types tab, carried onto the CSV) -->
+<!-- BUILD MARKER: NB-238 (Workers: add photos from My Week; Your entries has its own week arrows and This week) -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>TEST · Timesheet App</title>
@@ -519,6 +519,9 @@ body.acct-ro .ro-badge { display: inline-block; }
 .photo-clip { display: inline-flex; align-items: center; gap: 3px; margin-left: 6px; padding: 3px 8px; min-height: 26px; border: 1px solid var(--color-border-secondary); border-radius: 14px; background: var(--color-background-primary); color: var(--color-text-primary); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; vertical-align: middle; }
 .photo-clip:hover { background: var(--color-background-secondary); }
 .photo-clip svg { width: 14px; height: 14px; }
+.photo-btns { display: inline-flex; gap: 4px; white-space: nowrap; vertical-align: middle; }
+.photo-btns .photo-clip { margin-left: 0; }
+.photo-btns:not(:empty) { margin-left: 6px; }
 .sv-top .photo-clip { margin: 0 6px 0 auto; padding: 1px 7px; min-height: 22px; font-size: 11px; }
 .sv-top .photo-clip + .wk-logged-pill, .sv-top .photo-clip + .sv-nolog { margin-left: 0; }
 .photo-clip.photo-clip-none { color: var(--color-text-secondary); }
@@ -1053,6 +1056,12 @@ body.ss-lifting { padding-bottom: 75vh; }
         </div>
 
         <p class="section-label">Your entries</p>
+        <div class="sched-head" style="margin-bottom:10px;">
+          <button class="btn btn-sm" onclick="entShiftWeek(-1)">◀</button>
+          <div><div class="sched-week-title" id="ent-week-title">—</div><div class="sched-week-range" id="ent-week-range"></div></div>
+          <button class="btn btn-sm" onclick="entShiftWeek(1)">▶</button>
+          <button class="btn btn-sm" onclick="entGoToday()">This week</button>
+        </div>
         <div id="entries-by-date"></div>
       </div>
     </div>
@@ -1270,15 +1279,6 @@ body.ss-lifting { padding-bottom: 75vh; }
         </div>
       </div>
 
-      <div id="sched-photos-modal" class="sched-modal" style="display:none;z-index:150;" onmousedown="if(event.target===this)closeSchedPhotos()">
-        <div class="card sched-modal-box">
-          <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
-            <div><p class="section-heading" id="sched-photos-title">Photos</p><p class="text-muted" id="sched-photos-sub" style="font-size:12px;margin-top:2px;"></p></div>
-            <button class="btn btn-sm" onclick="closeSchedPhotos()">Close</button>
-          </div>
-          <div id="sched-photos-body" style="margin-top:10px;"></div>
-        </div>
-      </div>
       <div id="sched-modal" class="sched-modal" style="display:none;" onmousedown="if(event.target===this)closeSchedModal()">
         <div class="card sched-modal-box">
           <p class="section-heading" id="sched-modal-title">Add to schedule</p>
@@ -1886,6 +1886,15 @@ body.ss-lifting { padding-bottom: 75vh; }
   </div>
 </div>
 
+      <div id="sched-photos-modal" class="sched-modal" style="display:none;z-index:150;" onmousedown="if(event.target===this)closeSchedPhotos()">
+        <div class="card sched-modal-box">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
+            <div><p class="section-heading" id="sched-photos-title">Photos</p><p class="text-muted" id="sched-photos-sub" style="font-size:12px;margin-top:2px;"></p></div>
+            <button class="btn btn-sm" onclick="closeSchedPhotos()">Close</button>
+          </div>
+          <div id="sched-photos-body" style="margin-top:10px;"></div>
+        </div>
+      </div>
       <div id="photo-viewer" class="photo-viewer" style="display:none;" onclick="if(event.target===this)closePhotoViewer()">
         <div class="pv-box">
           <div class="pv-top">
@@ -4912,10 +4921,19 @@ function populateAbsenceEntryForm() {
 
 
 
+// "Your entries" has its own week, so a worker can look back while logging time for another day
+let entWeekStart = '';
+function entShiftWeek(n) { entWeekStart = localDateStr(addDaysLocal(new Date((entWeekStart || getWeekCommencing(localDateStr(new Date()))) + 'T12:00:00'), 7 * n)); renderEntriesByDate(); }
+function entGoToday() { entWeekStart = ''; renderEntriesByDate(); }
 function renderEntriesByDate() {
   const container = document.getElementById('entries-by-date');
-  const dateVal = document.getElementById('entry-date') ? document.getElementById('entry-date').value : '';
-  const wc = getWeekCommencing(dateVal || localDateStr(new Date()));
+  const wc = entWeekStart || getWeekCommencing(localDateStr(new Date()));
+  const start = new Date(wc + 'T12:00:00');
+  const tEl = document.getElementById('ent-week-title');
+  if (tEl) {
+    tEl.textContent = 'Week ' + isoWeekNumber(start) + (wc === getWeekCommencing(localDateStr(new Date())) ? ' · this week' : '');
+    document.getElementById('ent-week-range').textContent = shortDot(start) + ' to ' + shortDot(addDaysLocal(start, 6));
+  }
   const loading = loadHistory(wc, false, renderEntriesByDate);
   container.innerHTML = (loading ? historyNote(wc) : '') + renderWeek(wc);
   initInlineJobSelects();
@@ -10886,7 +10904,7 @@ function renderWorkerWeek() {
         const logged = dayEntries.filter(e => String(e.jobId) === String(it.jobId)).reduce((t, e) => t + (parseFloat(e.hours) || 0), 0);
         cells = `
           <td>
-            <div class="wk-prop">${sj && sj.property ? escWO(sj.property) : escWO(it.jobId)}${photoClipHtml(it.jobId)}</div>
+            <div class="wk-prop">${sj && sj.property ? escWO(sj.property) : escWO(it.jobId)}<span class="photo-btns">${photoClipHtml(it.jobId)}${photoAddBtnHtml(it.jobId)}</span></div>
             <div class="wk-sub">${sj && sj.property ? `<span>${escWO(it.jobId)}</span>` : ''}${sj && sj.recurring ? '<span class="rj-tag">Recurring</span>' : ''}${j && j.priority ? `<span class="prio prio-${escWO(j.priority)}">${escWO(j.priority)}</span>` : ''}${j && !j.open ? '<span class="done-tag">Job Completed</span>' : ''}</div>
           </td>
           <td class="wk-desc">${sj ? escWO(sj.description || '') : ''}</td>
@@ -10903,7 +10921,7 @@ function renderWorkerWeek() {
       const main = r.absence ? escWO(r.absence) : escWO(r.property || r.jobId);
       const sub = r.absence ? '' : `${r.property ? `<span>${escWO(r.jobId)}</span>` : ''}${sj && sj.recurring ? '<span class="rj-tag">Recurring</span>' : ''}${sj && sj.priority ? `<span class="prio prio-${escWO(sj.priority)}">${escWO(sj.priority)}</span>` : ''}`;
       rows += `<tr class="day-row wk-raised${first ? ' wk-day-start' : ''}${rowCls}">${first ? dayCell : ''}
-          <td><div class="wk-prop">${main}${r.absence ? '' : photoClipHtml(r.jobId)}</div><div class="wk-sub">${sub}<span class="raised-tag">Off-Schedule Work</span></div></td>
+          <td><div class="wk-prop">${main}${r.absence ? '' : '<span class="photo-btns">' + photoClipHtml(r.jobId) + photoAddBtnHtml(r.jobId) + '</span>'}</div><div class="wk-sub">${sub}<span class="raised-tag">Off-Schedule Work</span></div></td>
           <td class="wk-desc">${sj ? escWO(sj.description || '') : ''}</td>
           <td class="wk-note"></td>
           <td class="wk-logged"><span class="wk-logged-pill">${fmtHrs(r.hours)}h</span></td>
@@ -11416,7 +11434,15 @@ function closeSchedPhotos(keep) {
   schedPhotosId = '';
   document.getElementById('sched-photos-modal').style.display = 'none';
   document.getElementById('sched-photos-body').innerHTML = '';
-  if (!keep && document.getElementById('sched-grid')) renderScheduleGrid();
+  if (!keep && currentWorker && document.getElementById('worker-myweek-section').style.display === 'block') renderWorkerWeek();
+  else if (!keep && document.getElementById('sched-grid')) renderScheduleGrid();
+}
+
+// Camera on My Week: add photos to that WO (open jobs only), same window as the office schedule
+const CAMERA_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>';
+function photoAddBtnHtml(jobId) {
+  if (!photoJobEditable(jobId)) return '';
+  return `<button class="photo-clip" title="Add photos to ${escWO(String(jobId))}" aria-label="Add photos" onclick="openSchedPhotos('${escWO(String(jobId))}')">${CAMERA_SVG}+</button>`;
 }
 
 async function viewJobPhotosQuick(jobId) {
